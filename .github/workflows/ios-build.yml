@@ -24,9 +24,20 @@ jobs:
             -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO \
             build
-      - name: Upload build
+      - name: Package unsigned IPA
+        run: |
+          set -euo pipefail
+          APP="build/Build/Products/Release-iphoneos/AiKanaKeyboard.app"
+          test -d "$APP"
+          test -d "$APP/PlugIns/AiKanaExtension.appex"
+          mkdir -p dist/Payload
+          cp -R "$APP" dist/Payload/
+          cd dist
+          zip -qry AiKanaKeyboard-unsigned.ipa Payload
+          rm -rf Payload
+      - name: Upload unsigned IPA
         uses: actions/upload-artifact@v4
         with:
-          name: AiKanaKeyboard-build
-          path: build/Build/Products/Release-iphoneos/
+          name: AiKanaKeyboard-unsigned-IPA
+          path: dist/AiKanaKeyboard-unsigned.ipa
           if-no-files-found: error
