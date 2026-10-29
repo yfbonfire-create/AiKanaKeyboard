@@ -1,0 +1,53 @@
+name: Diagnostic Host Only IPA
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate host-only project
+        run: |
+          cat > diagnostic.yml <<'EOF'
+          name: AiKanaDiagnostic
+          options:
+            bundleIdPrefix: jp.aikana
+            deploymentTarget:
+              iOS: '16.0'
+          settings:
+            base:
+              SWIFT_VERSION: '5.0'
+              TARGETED_DEVICE_FAMILY: '1'
+              GENERATE_INFOPLIST_FILE: YES
+              CODE_SIGNING_ALLOWED: NO
+          targets:
+            AiKanaDiagnostic:
+              type: application
+              platform: iOS
+              sources: [App]
+              settings:
+                base:
+                  PRODUCT_BUNDLE_IDENTIFIER: jp.aikana.diagnostic
+                  INFOPLIST_KEY_CFBundleDisplayName: AiKana Diagnostic
+          EOF
+          xcodegen generate --spec diagnostic.yml
+      - name: Build diagnostic app
+        run: |
+          xcodebuild -project AiKanaDiagnostic.xcodeproj -scheme AiKanaDiagnostic -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+      - name: Package diagnostic IPA
+        run: |
+          set -euo pipefail
+          mkdir -p dist/Payload
+          cp -R build/Build/Products/Release-iphoneos/AiKanaDiagnostic.app dist/Payload/
+          cd dist
+          zip -qry AiKanaDiagnostic-unsigned.ipa Payload
+      - name: Upload diagnostic IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: AiKanaDiagnostic-unsigned-IPA
+          path: dist/AiKanaDiagnostic-unsigned.ipa
+          if-no-files-found: error
