@@ -1,0 +1,155 @@
+import UIKit
+
+final class KeyboardViewController: UIInputViewController {
+
+      private enum Mode {
+                case japanese, english, symbols
+      }
+
+      private var mode: Mode = .japanese
+      private let keyboardStack = UIStackView()
+      private let candidateLabel = UILabel()
+      private var composingText = ""
+
+      override func viewDidLoad() {
+                super.viewDidLoad()
+
+                view.backgroundColor = UIColor(
+                              red: 0.12, green: 0.13, blue: 0.15, alpha: 1
+                )
+
+                keyboardStack.axis = .vertical
+                keyboardStack.spacing = 5
+                keyboardStack.distribution = .fillEqually
+                keyboardStack.translatesAutoresizingMaskIntoConstraints = false
+
+                view.addSubview(keyboardStack)
+
+                NSLayoutConstraint.activate([
+                              keyboardStack.leadingAnchor.constraint(
+                                                equalTo: view.leadingAnchor, constant: 4
+                              ),
+                              keyboardStack.trailingAnchor.constraint(
+                                                equalTo: view.trailingAnchor, constant: -4
+                              ),
+                              keyboardStack.topAnchor.constraint(
+                                                equalTo: view.topAnchor, constant: 4
+                              ),
+                              keyboardStack.bottomAnchor.constraint(
+                                                equalTo: view.bottomAnchor, constant: -4
+                              ),
+                              view.heightAnchor.constraint(
+                                                greaterThanOrEqualToConstant: 270
+                              )
+                ])
+
+                showKeyboard()
+      }
+
+      private func showKeyboard() {
+                keyboardStack.arrangedSubviews.forEach {
+                              keyboardStack.removeArrangedSubview($0)
+                              $0.removeFromSuperview()
+                }
+
+                switch mode {
+                          case .japanese:
+                              addRow(["記号", "あ", "か", "さ", "⌫"])
+                              addRow(["123", "た", "な", "は", "空白"])
+                              addRow(["ABC", "ま", "や", "ら", "改行"])
+                              addRow(["定型文", "😊", "わ", "、。", "🌐"])
+
+                          case .english:
+                              addRow(Array("1234567890").map(String.init))
+                              addRow(Array("QWERTYUIOP").map(String.init))
+                              addRow(Array("ASDFGHJKL").map(String.init))
+                              addRow(Array("ZXCVBNM").map(String.init))
+                              addRow(["あA", "記号", "space", "⌫", "return"])
+
+                          case .symbols:
+                              addRow(Array("1234567890").map(String.init))
+                              addRow(["@", "#", "¥", "&", "-", "+", "(", ")"])
+                              addRow(["*", "\"", ":", ";", "!", "?"])
+                              addRow(["あA", "ABC", "space", "⌫", "return"])
+                }
+      }
+
+      private func addRow(_ keys: [String]) {
+                let row = UIStackView()
+                row.axis = .horizontal
+                row.spacing = 4
+                row.distribution = .fillEqually
+
+                for key in keys {
+                              let button = UIButton(type: .system)
+                              button.setTitle(key, for: .normal)
+                              button.titleLabel?.font = .systemFont(
+                                                ofSize: key.count > 3 ? 15 : 24
+                              )
+                              button.setTitleColor(.white, for: .normal)
+                              button.backgroundColor = UIColor(
+                                                red: 0.28, green: 0.30, blue: 0.32, alpha: 1
+                              )
+                              button.layer.cornerRadius = 7
+                              button.addTarget(
+                                                self,
+                                                action: #selector(keyPressed(_:)),
+                                                for: .touchUpInside
+                              )
+                              row.addArrangedSubview(button)
+                }
+
+                keyboardStack.addArrangedSubview(row)
+      }
+
+      @objc private func keyPressed(_ sender: UIButton) {
+                guard let key = sender.currentTitle else { return }
+
+                switch key {
+                          case "ABC":
+                              mode = .english
+                              showKeyboard()
+
+                          case "あA":
+                              mode = .japanese
+                              showKeyboard()
+
+                          case "123", "記号":
+                              mode = .symbols
+                              showKeyboard()
+
+                          case "⌫":
+                              textDocumentProxy.deleteBackward()
+
+                          case "空白", "space":
+                              textDocumentProxy.insertText(" ")
+
+                          case "改行", "return":
+                              textDocumentProxy.insertText("\n")
+
+                          case "定型文":
+                              showPhrases()
+
+                          case "🌐":
+                              advanceToNextInputMode()
+
+                          case "😊":
+                              textDocumentProxy.insertText("😊")
+
+                          default:
+                              textDocumentProxy.insertText(key)
+                }
+      }
+
+      private func showPhrases() {
+                keyboardStack.arrangedSubviews.forEach {
+                              keyboardStack.removeArrangedSubview($0)
+                              $0.removeFromSuperview()
+                }
+
+                addRow(["戻る", "クリップボード"])
+                addRow(["お世話になっております。"])
+                addRow(["よろしくお願いいたします。"])
+                addRow(["後ほどご連絡いたします。"])
+      }
+}
