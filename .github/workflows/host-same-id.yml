@@ -1,0 +1,55 @@
+name: Test AiKana Host Same ID
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate app-only project
+        run: |
+          cat > host-test.yml <<'EOF'
+          name: AiKanaHostTest
+          options:
+            deploymentTarget:
+              iOS: '16.0'
+          settings:
+            base:
+              SWIFT_VERSION: '5.0'
+              TARGETED_DEVICE_FAMILY: '1'
+              GENERATE_INFOPLIST_FILE: YES
+              CODE_SIGNING_ALLOWED: NO
+          targets:
+            AiKanaHostTest:
+              type: application
+              platform: iOS
+              sources: [App]
+              settings:
+                base:
+                  PRODUCT_BUNDLE_IDENTIFIER: jp.aikana.keyboard
+                  INFOPLIST_KEY_CFBundleDisplayName: AiKana Host Test
+          EOF
+          xcodegen generate --spec host-test.yml
+      - name: Build host test
+        run: |
+          xcodebuild -project AiKanaHostTest.xcodeproj -scheme AiKanaHostTest -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+      - name: Package and validate IPA
+        run: |
+          set -euo pipefail
+          APP=build/Build/Products/Release-iphoneos/AiKanaHostTest.app
+          test -d "$APP"
+          test ! -d "$APP/PlugIns"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist"
+          mkdir -p dist/Payload
+          cp -R "$APP" dist/Payload/
+          (cd dist && zip -qry AiKanaHostTest-unsigned.ipa Payload)
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: AiKanaHostTest-unsigned-IPA
+          path: dist/AiKanaHostTest-unsigned.ipa
+          if-no-files-found: error
