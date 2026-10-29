@@ -1,0 +1,47 @@
+name: Build AiKana Keyboard Fresh ID
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Prepare fresh identifiers
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("project.yml")
+          s = p.read_text()
+          s = s.replace("jp.aikana.keyboard.extension", "jp.aikana.keyboard.v2.extension")
+          s = s.replace("jp.aikana.keyboard", "jp.aikana.keyboard.v2")
+          # Replacement of parent string also affects the extension ID if done blindly.
+          s = s.replace("jp.aikana.keyboard.v2.v2.extension", "jp.aikana.keyboard.v2.extension")
+          p.write_text(s)
+          print("New bundle IDs configured")
+          PY
+          xcodegen generate --spec project.yml
+      - name: Build iPhone app
+        run: |
+          xcodebuild -project AiKanaKeyboard.xcodeproj -scheme AiKanaKeyboard -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+      - name: Verify and package IPA
+        run: |
+          set -euo pipefail
+          APP=build/Build/Products/Release-iphoneos/AiKanaKeyboard.app
+          EXT="$APP/PlugIns/AiKanaExtension.appex"
+          test -d "$EXT"
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")" = "jp.aikana.keyboard.v2"
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$EXT/Info.plist")" = "jp.aikana.keyboard.v2.extension"
+          mkdir -p dist/Payload
+          cp -R "$APP" dist/Payload/
+          (cd dist && zip -qry AiKanaKeyboard-v2-unsigned.ipa Payload)
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: AiKanaKeyboard-v2-unsigned-IPA
+          path: dist/AiKanaKeyboard-v2-unsigned.ipa
+          if-no-files-found: error
