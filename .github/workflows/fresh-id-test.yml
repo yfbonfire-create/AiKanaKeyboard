@@ -1,0 +1,51 @@
+name: Diagnostic Fresh Bundle ID
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate isolated project
+        run: |
+          cat > fresh-test.yml <<'EOF'
+          name: AiKanaFreshTest
+          options:
+            deploymentTarget:
+              iOS: '16.0'
+          settings:
+            base:
+              SWIFT_VERSION: '5.0'
+              TARGETED_DEVICE_FAMILY: '1'
+              GENERATE_INFOPLIST_FILE: YES
+              CODE_SIGNING_ALLOWED: NO
+          targets:
+            AiKanaFreshTest:
+              type: application
+              platform: iOS
+              sources: [App]
+              settings:
+                base:
+                  PRODUCT_BUNDLE_IDENTIFIER: jp.aikana.freshtest
+                  INFOPLIST_KEY_CFBundleDisplayName: AiKana Fresh Test
+          EOF
+          xcodegen generate --spec fresh-test.yml
+      - name: Build
+        run: |
+          xcodebuild -project AiKanaFreshTest.xcodeproj -scheme AiKanaFreshTest -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+      - name: Package IPA
+        run: |
+          set -euo pipefail
+          mkdir -p dist/Payload
+          cp -R build/Build/Products/Release-iphoneos/AiKanaFreshTest.app dist/Payload/
+          (cd dist && zip -qry AiKanaFreshTest-unsigned.ipa Payload)
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: AiKanaFreshTest-unsigned-IPA
+          path: dist/AiKanaFreshTest-unsigned.ipa
+          if-no-files-found: error
