@@ -39,6 +39,23 @@ jobs:
           mkdir -p dist/Payload
           cp -R "$APP" dist/Payload/
           (cd dist && zip -qry AiKanaKeyboard-v2-unsigned.ipa Payload)
+          unzip -t dist/AiKanaKeyboard-v2-unsigned.ipa
+          python3 - <<'PY'
+          import zipfile, plistlib
+          ipa = "dist/AiKanaKeyboard-v2-unsigned.ipa"
+          with zipfile.ZipFile(ipa) as z:
+              files = set(z.namelist())
+              app = "Payload/AiKanaKeyboard.app/"
+              ext = app + "PlugIns/AiKanaExtension.appex/"
+              for name in (app+"Info.plist", ext+"Info.plist"):
+                  assert name in files, f"Missing {name}"
+              app_info = plistlib.loads(z.read(app+"Info.plist"))
+              ext_info = plistlib.loads(z.read(ext+"Info.plist"))
+              assert app_info["CFBundleIdentifier"] == "jp.aikana.keyboard.v2"
+              assert ext_info["CFBundleIdentifier"] == "jp.aikana.keyboard.v2.extension"
+              assert ext_info["NSExtension"]["NSExtensionPointIdentifier"] == "com.apple.keyboard-service"
+              print("IPA structure and keyboard extension metadata validated")
+          PY
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
