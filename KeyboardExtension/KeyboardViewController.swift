@@ -10,6 +10,19 @@ final class KeyboardViewController: UIInputViewController {
       private let keyboardStack = UIStackView()
       private let candidateLabel = UILabel()
       private var composingText = ""
+      private let kana: [String: [String]] = [
+          "あ": ["あ", "い", "う", "え", "お"],
+          "か": ["か", "き", "く", "け", "こ"],
+          "さ": ["さ", "し", "す", "せ", "そ"],
+          "た": ["た", "ち", "つ", "て", "と"],
+          "な": ["な", "に", "ぬ", "ね", "の"],
+          "は": ["は", "ひ", "ふ", "へ", "ほ"],
+          "ま": ["ま", "み", "む", "め", "も"],
+          "や": ["や", "（", "ゆ", "）", "よ"],
+          "ら": ["ら", "り", "る", "れ", "ろ"],
+          "わ": ["わ", "を", "ん", "ー", "〜"]
+      ]
+      private let flickThreshold: CGFloat = 22
 
       override func viewDidLoad() {
                 super.viewDidLoad()
@@ -96,10 +109,30 @@ final class KeyboardViewController: UIInputViewController {
                                                 action: #selector(keyPressed(_:)),
                                                 for: .touchUpInside
                               )
+                              if mode == .japanese && kana[key] != nil {
+                                  let pan = UIPanGestureRecognizer(target: self, action: #selector(kanaFlick(_:)))
+                                  button.addGestureRecognizer(pan)
+                              }
                               row.addArrangedSubview(button)
                 }
 
                 keyboardStack.addArrangedSubview(row)
+      }
+
+      @objc private func kanaFlick(_ gesture: UIPanGestureRecognizer) {
+          guard gesture.state == .ended,
+                let button = gesture.view as? UIButton,
+                let key = button.currentTitle,
+                let options = kana[key] else { return }
+          let translation = gesture.translation(in: button)
+          guard hypot(translation.x, translation.y) >= flickThreshold else { return }
+          let index: Int
+          if abs(translation.x) > abs(translation.y) {
+              index = translation.x < 0 ? 1 : 3
+          } else {
+              index = translation.y < 0 ? 2 : 4
+          }
+          textDocumentProxy.insertText(options[index])
       }
 
       @objc private func keyPressed(_ sender: UIButton) {
