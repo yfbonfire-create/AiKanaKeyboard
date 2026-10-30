@@ -1,7 +1,7 @@
 // AiKana Workers AI gateway — test version
 // Required: Workers AI binding named AI and secret AIKANA_TEST_TOKEN.
 // Do not put the test token into a distributed iOS application.
-const MODEL = "@cf/meta/llama-3.1-8b-instruct";
+const MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
 
 function respond(data, status = 200) {
   return Response.json(data, {
