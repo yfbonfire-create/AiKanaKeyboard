@@ -56,6 +56,9 @@ jobs:
               assert app_info["CFBundleIdentifier"] == "jp.aikana.keyboard.v2"
               assert ext_info["CFBundleIdentifier"] == "jp.aikana.keyboard.v2.extension"
               assert ext_info["NSExtension"]["NSExtensionPointIdentifier"] == "com.apple.keyboard-service"
+              for label, info in (("app", app_info), ("extension", ext_info)):
+                  assert info.get("CFBundleVersion"), f"{label} missing CFBundleVersion"
+                  assert info.get("CFBundleShortVersionString"), f"{label} missing CFBundleShortVersionString"
               print("IPA structure and keyboard extension metadata validated")
           PY
       - name: Upload IPA
