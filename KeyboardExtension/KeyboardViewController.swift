@@ -22,6 +22,9 @@ final class KeyboardViewController: UIInputViewController {
           "ら": ["ら", "り", "る", "れ", "ろ"],
           "わ": ["わ", "を", "ん", "ー", "〜"]
       ]
+      private let phraseKey = "AiKana.savedPhrases.v1"
+      private var phrases: [String] = []
+      private let defaultPhrases = ["お世話になっております。", "よろしくお願いいたします。", "後ほどご連絡いたします。"]
       private let flickThreshold: CGFloat = 22
       private let voiced: [String: String] = [
           "か":"が","き":"ぎ","く":"ぐ","け":"げ","こ":"ご",
@@ -82,6 +85,7 @@ final class KeyboardViewController: UIInputViewController {
                     candidateLabel.topAnchor.constraint(equalTo: view.topAnchor, constant: 4),
                     candidateLabel.heightAnchor.constraint(equalToConstant: 32)
                 ])
+                phrases = UserDefaults.standard.stringArray(forKey: phraseKey) ?? defaultPhrases
                 showKeyboard()
       }
 
@@ -139,6 +143,10 @@ final class KeyboardViewController: UIInputViewController {
                                   let pan = UIPanGestureRecognizer(target: self, action: #selector(kanaFlick(_:)))
                                   pan.cancelsTouchesInView = true
                                   button.addGestureRecognizer(pan)
+                              }
+                              if phrases.contains(key) {
+                                  let hold = UILongPressGestureRecognizer(target: self, action: #selector(editPhrase(_:)))
+                                  button.addGestureRecognizer(hold)
                               }
                               row.addArrangedSubview(button)
                 }
@@ -224,6 +232,9 @@ final class KeyboardViewController: UIInputViewController {
                           case "戻る":
                               showKeyboard()
 
+                          case "＋登録":
+                              promptPhrase(nil)
+
                           case "クリップボード":
                               if let copied = UIPasteboard.general.string, !copied.isEmpty {
                                   textDocumentProxy.insertText(copied)
@@ -249,9 +260,49 @@ final class KeyboardViewController: UIInputViewController {
                               $0.removeFromSuperview()
                 }
 
-                addRow(["戻る", "クリップボード"])
-                addRow(["お世話になっております。"])
-                addRow(["よろしくお願いいたします。"])
-                addRow(["後ほどご連絡いたします。"])
+                addRow(["戻る", "クリップボード", "＋登録"])
+                for phrase in phrases { addRow([phrase]) }
       }
+      private func savePhrases() {
+          UserDefaults.standard.set(phrases, forKey: phraseKey)
+          showPhrases()
+      }
+
+      @objc private func editPhrase(_ recognizer: UILongPressGestureRecognizer) {
+          guard recognizer.state == .began,
+                let button = recognizer.view as? UIButton,
+                let phrase = button.currentTitle,
+                phrases.contains(phrase) else { return }
+          promptPhrase(phrase)
+      }
+
+      private func promptPhrase(_ original: String?) {
+          let alert = UIAlertController(title: original == nil ? "定型文を登録" : "定型文を編集",
+                                        message: "文章を入力してください", preferredStyle: .alert)
+          alert.addTextField { field in
+              field.text = original
+              field.placeholder = "定型文"
+          }
+          alert.addAction(UIAlertAction(title: "キャンセル", style: .cancel))
+          if let original {
+              alert.addAction(UIAlertAction(title: "削除", style: .destructive) { [weak self] _ in
+                  guard let self else { return }
+                  self.phrases.removeAll { $0 == original }
+                  self.savePhrases()
+              })
+          }
+          alert.addAction(UIAlertAction(title: "保存", style: .default) { [weak self, weak alert] _ in
+              guard let self,
+                    let value = alert?.textFields?.first?.text?.trimmingCharacters(in: .whitespacesAndNewlines),
+                    !value.isEmpty else { return }
+              if let original, let index = self.phrases.firstIndex(of: original) {
+                  self.phrases[index] = value
+              } else {
+                  self.phrases.append(value)
+              }
+              self.savePhrases()
+          })
+          present(alert, animated: true)
+      }
+
 }
