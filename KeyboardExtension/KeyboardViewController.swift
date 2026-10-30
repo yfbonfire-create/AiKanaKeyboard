@@ -23,6 +23,19 @@ final class KeyboardViewController: UIInputViewController {
           "わ": ["わ", "を", "ん", "ー", "〜"]
       ]
       private let flickThreshold: CGFloat = 22
+      private let voiced: [String: String] = [
+          "か":"が","き":"ぎ","く":"ぐ","け":"げ","こ":"ご",
+          "さ":"ざ","し":"じ","す":"ず","せ":"ぜ","そ":"ぞ",
+          "た":"だ","ち":"ぢ","つ":"づ","て":"で","と":"ど",
+          "は":"ば","ひ":"び","ふ":"ぶ","へ":"べ","ほ":"ぼ"
+      ]
+      private let semiVoiced: [String: String] = [
+          "は":"ぱ","ひ":"ぴ","ふ":"ぷ","へ":"ぺ","ほ":"ぽ"
+      ]
+      private let small: [String: String] = [
+          "あ":"ぁ","い":"ぃ","う":"ぅ","え":"ぇ","お":"ぉ",
+          "や":"ゃ","ゆ":"ゅ","よ":"ょ","つ":"っ","わ":"ゎ"
+      ]
 
       override func viewDidLoad() {
                 super.viewDidLoad()
@@ -56,6 +69,19 @@ final class KeyboardViewController: UIInputViewController {
                               )
                 ])
 
+                candidateLabel.textAlignment = .center
+                candidateLabel.textColor = .white
+                candidateLabel.font = .systemFont(ofSize: 17, weight: .medium)
+                candidateLabel.backgroundColor = UIColor(white: 0.20, alpha: 1)
+                candidateLabel.isHidden = true
+                candidateLabel.translatesAutoresizingMaskIntoConstraints = false
+                view.addSubview(candidateLabel)
+                NSLayoutConstraint.activate([
+                    candidateLabel.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 8),
+                    candidateLabel.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -8),
+                    candidateLabel.topAnchor.constraint(equalTo: view.topAnchor, constant: 4),
+                    candidateLabel.heightAnchor.constraint(equalToConstant: 32)
+                ])
                 showKeyboard()
       }
 
@@ -70,7 +96,7 @@ final class KeyboardViewController: UIInputViewController {
                               addRow(["記号", "あ", "か", "さ", "⌫"])
                               addRow(["123", "た", "な", "は", "空白"])
                               addRow(["ABC", "ま", "や", "ら", "改行"])
-                              addRow(["定型文", "😊", "わ", "、。", "🌐"])
+                              addRow(["定型文", "゛小", "わ", "、。", "🌐"])
 
                           case .english:
                               addRow(Array("1234567890").map(String.init))
@@ -111,6 +137,7 @@ final class KeyboardViewController: UIInputViewController {
                               )
                               if mode == .japanese && kana[key] != nil {
                                   let pan = UIPanGestureRecognizer(target: self, action: #selector(kanaFlick(_:)))
+                                  pan.cancelsTouchesInView = true
                                   button.addGestureRecognizer(pan)
                               }
                               row.addArrangedSubview(button)
@@ -120,19 +147,50 @@ final class KeyboardViewController: UIInputViewController {
       }
 
       @objc private func kanaFlick(_ gesture: UIPanGestureRecognizer) {
-          guard gesture.state == .ended,
-                let button = gesture.view as? UIButton,
+          guard let button = gesture.view as? UIButton,
                 let key = button.currentTitle,
                 let options = kana[key] else { return }
           let translation = gesture.translation(in: button)
-          guard hypot(translation.x, translation.y) >= flickThreshold else { return }
           let index: Int
-          if abs(translation.x) > abs(translation.y) {
+          if hypot(translation.x, translation.y) < flickThreshold {
+              index = 0
+          } else if abs(translation.x) > abs(translation.y) {
               index = translation.x < 0 ? 1 : 3
           } else {
               index = translation.y < 0 ? 2 : 4
           }
-          textDocumentProxy.insertText(options[index])
+          switch gesture.state {
+          case .began, .changed:
+              candidateLabel.text = options[index]
+              candidateLabel.isHidden = false
+              keyboardStack.alpha = 0.88
+          case .ended:
+              candidateLabel.isHidden = true
+              keyboardStack.alpha = 1
+              // The pan recognizer cancels the button's touchUpInside for a real flick.
+              if index != 0 { textDocumentProxy.insertText(options[index]) }
+          case .cancelled, .failed:
+              candidateLabel.isHidden = true
+              keyboardStack.alpha = 1
+          default: break
+          }
+      }
+
+      private func transformLastKana() {
+          guard let last = textDocumentProxy.documentContextBeforeInput?.last else { return }
+          let value = String(last)
+          let replacement: String?
+          if let v = voiced[value] { replacement = v }
+          else if let v = semiVoiced[value] { replacement = v }
+          else if let v = small[value] { replacement = v }
+          else if let original = voiced.first(where: { $0.value == value })?.key { replacement = original }
+          else if let original = semiVoiced.first(where: { $0.value == value })?.key { replacement = original }
+          else if let original = small.first(where: { $0.value == value })?.key { replacement = original }
+          else { replacement = nil }
+          if let replacement {
+              textDocumentProxy.deleteBackward()
+              textDocumentProxy.insertText(replacement)
+          }
       }
 
       @objc private func keyPressed(_ sender: UIButton) {
@@ -173,6 +231,9 @@ final class KeyboardViewController: UIInputViewController {
 
                           case "🌐":
                               advanceToNextInputMode()
+
+                          case "゛小":
+                              transformLastKana()
 
                           case "😊":
                               textDocumentProxy.insertText("😊")
