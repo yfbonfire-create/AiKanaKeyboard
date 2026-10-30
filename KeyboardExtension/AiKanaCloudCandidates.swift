@@ -18,8 +18,9 @@ final class AiKanaCloudCandidates {
     func fetch(reading: String,
                endpoint: URL?,
                consent: Bool,
+               testToken: String?,
                completion: @escaping (Result<[String], Error>) -> Void) {
-        guard consent, let endpoint,
+        guard consent, let testToken, !testToken.isEmpty, let endpoint,
               endpoint.scheme?.lowercased() == "https",
               !reading.isEmpty, reading.count <= 100 else {
             completion(.success([]))
@@ -27,6 +28,7 @@ final class AiKanaCloudCandidates {
         }
         var request = URLRequest(url: endpoint)
         request.httpMethod = "POST"
+        request.setValue(testToken, forHTTPHeaderField: "X-AiKana-Test-Token")
         request.timeoutInterval = 2
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try? JSONSerialization.data(withJSONObject: ["reading": reading])
