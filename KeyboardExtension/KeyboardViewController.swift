@@ -23,9 +23,56 @@ final class KeyboardViewController: UIInputViewController {
           "へんかん": ["変換", "返還"],
           "てんき": ["天気", "転機"],
           "すごい": ["凄い", "すごい", "素晴らしい"],
-          "よろしく": ["宜しく", "よろしく"]
+          "よろしく": ["宜しく", "よろしく"],
+          "おねがい": ["お願い"],
+          "おつかれさま": ["お疲れ様"],
+          "こんばんは": ["今晩は", "こんばんは"],
+          "げんき": ["元気"],
+          "じかん": ["時間"],
+          "でんわ": ["電話"],
+          "れんらく": ["連絡"],
+          "かいしゃ": ["会社"],
+          "しごと": ["仕事"],
+          "かいぎ": ["会議"],
+          "よてい": ["予定"],
+          "しゅうまつ": ["週末"],
+          "らいしゅう": ["来週"],
+          "こんしゅう": ["今週"],
+          "きのう": ["昨日", "機能"],
+          "あさって": ["明後日"],
+          "じゅうしょ": ["住所"],
+          "なまえ": ["名前"],
+          "にゅうりょく": ["入力"],
+          "せってい": ["設定"],
+          "かくにん": ["確認"],
+          "ほぞん": ["保存"],
+          "へんしゅう": ["編集"],
+          "さくじょ": ["削除"],
+          "こうしん": ["更新"],
+          "せいこう": ["成功"],
+          "しっぱい": ["失敗"],
+          "もんだい": ["問題"],
+          "かいけつ": ["解決"],
+          "たいおう": ["対応"],
+          "せつめい": ["説明"],
+          "りよう": ["利用"],
+          "むりょう": ["無料"],
+          "ゆうりょう": ["有料"],
+          "へんこう": ["変更"],
+          "とうろく": ["登録"],
+          "しゅうせい": ["修正"],
+          "すばらしい": ["素晴らしい"],
+          "だいじょうぶ": ["大丈夫"],
+          "たのしい": ["楽しい"],
+          "うれしい": ["嬉しい"],
+          "おもしろい": ["面白い"],
+          "べんり": ["便利"],
+          "あんぜん": ["安全"],
+          "ひつよう": ["必要"],
+          "じゅうよう": ["重要"]
       ]
       private let compositionBar = UIStackView()
+      private let candidateScroll = UIScrollView()
       private let compositionLabel = UILabel()
       private let kana: [String: [String]] = [
           "あ": ["あ", "い", "う", "え", "お"],
@@ -101,15 +148,23 @@ final class KeyboardViewController: UIInputViewController {
                     candidateLabel.heightAnchor.constraint(equalToConstant: 32)
                 ])
                 phrases = UserDefaults.standard.stringArray(forKey: phraseKey) ?? defaultPhrases
+                candidateScroll.showsHorizontalScrollIndicator = false
+                candidateScroll.translatesAutoresizingMaskIntoConstraints = false
+                view.addSubview(candidateScroll)
+                candidateScroll.addSubview(compositionBar)
                 compositionBar.axis = .horizontal
                 compositionBar.spacing = 4
                 compositionBar.translatesAutoresizingMaskIntoConstraints = false
-                view.addSubview(compositionBar)
                 NSLayoutConstraint.activate([
-                    compositionBar.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 4),
-                    compositionBar.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -4),
-                    compositionBar.topAnchor.constraint(equalTo: view.topAnchor, constant: 4),
-                    compositionBar.heightAnchor.constraint(equalToConstant: 38)
+                    candidateScroll.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 4),
+                    candidateScroll.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -4),
+                    candidateScroll.topAnchor.constraint(equalTo: view.topAnchor, constant: 4),
+                    candidateScroll.heightAnchor.constraint(equalToConstant: 38),
+                    compositionBar.leadingAnchor.constraint(equalTo: candidateScroll.contentLayoutGuide.leadingAnchor),
+                    compositionBar.trailingAnchor.constraint(equalTo: candidateScroll.contentLayoutGuide.trailingAnchor),
+                    compositionBar.topAnchor.constraint(equalTo: candidateScroll.contentLayoutGuide.topAnchor),
+                    compositionBar.bottomAnchor.constraint(equalTo: candidateScroll.contentLayoutGuide.bottomAnchor),
+                    compositionBar.heightAnchor.constraint(equalTo: candidateScroll.frameLayoutGuide.heightAnchor)
                 ])
                 // The composition bar occupies the top area, above the keyboard rows.
                 candidateLabel.isHidden = true
@@ -322,9 +377,13 @@ final class KeyboardViewController: UIInputViewController {
               button.titleLabel?.font = .systemFont(ofSize: 15)
               button.backgroundColor = index == candidateIndex ? .systemBlue : .darkGray
               button.layer.cornerRadius = 5
+              button.contentEdgeInsets = UIEdgeInsets(top: 5, left: 12, bottom: 5, right: 12)
               button.tag = index
               button.addTarget(self, action: #selector(commitCandidate(_:)), for: .touchUpInside)
               compositionBar.addArrangedSubview(button)
+          }
+          if compositionBar.arrangedSubviews.indices.contains(candidateIndex) {
+              candidateScroll.scrollRectToVisible(compositionBar.arrangedSubviews[candidateIndex].frame, animated: false)
           }
       }
 
