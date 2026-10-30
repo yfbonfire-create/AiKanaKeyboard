@@ -11,6 +11,8 @@ final class KeyboardViewController: UIInputViewController {
       private let candidateLabel = UILabel()
       private var composingText = ""
       private var candidateIndex = 0
+      private let learningKey = "AiKana.conversionLearning.v1"
+      private var learnedCounts: [String: [String: Int]] = [:]
       private let conversionDictionary: [String: [String]] = [
           "こんにちは": ["今日は", "こんにちは"],
           "ありがとう": ["有難う", "ありがとう"],
@@ -148,6 +150,7 @@ final class KeyboardViewController: UIInputViewController {
                     candidateLabel.heightAnchor.constraint(equalToConstant: 32)
                 ])
                 phrases = UserDefaults.standard.stringArray(forKey: phraseKey) ?? defaultPhrases
+                learnedCounts = UserDefaults.standard.dictionary(forKey: learningKey) as? [String: [String: Int]] ?? [:]
                 candidateScroll.showsHorizontalScrollIndicator = false
                 candidateScroll.translatesAutoresizingMaskIntoConstraints = false
                 view.addSubview(candidateScroll)
@@ -360,7 +363,13 @@ final class KeyboardViewController: UIInputViewController {
           guard !composingText.isEmpty else { return [] }
           var values = conversionDictionary[composingText] ?? []
           if !values.contains(composingText) { values.append(composingText) }
-          return values
+          let scores = learnedCounts[composingText] ?? [:]
+          let positions = Dictionary(uniqueKeysWithValues: values.enumerated().map { ($0.element, $0.offset) })
+          return values.sorted {
+              let a = scores[$0] ?? 0
+              let b = scores[$1] ?? 0
+              return a == b ? (positions[$0] ?? 0) < (positions[$1] ?? 0) : a > b
+          }
       }
 
       private func refreshCandidates() {
@@ -390,7 +399,9 @@ final class KeyboardViewController: UIInputViewController {
       @objc private func commitCandidate(_ sender: UIButton) {
           let options = candidates()
           guard options.indices.contains(sender.tag) else { return }
-          textDocumentProxy.insertText(options[sender.tag])
+          let selected = options[sender.tag]
+          rememberConversion(selected)
+          textDocumentProxy.insertText(selected)
           composingText = ""
           candidateIndex = 0
           refreshCandidates()
@@ -400,11 +411,21 @@ final class KeyboardViewController: UIInputViewController {
           guard !composingText.isEmpty else { return }
           let options = candidates()
           if options.indices.contains(candidateIndex) {
-              textDocumentProxy.insertText(options[candidateIndex])
+              let selected = options[candidateIndex]
+              rememberConversion(selected)
+              textDocumentProxy.insertText(selected)
           }
           composingText = ""
           candidateIndex = 0
           refreshCandidates()
+      }
+
+      private func rememberConversion(_ candidate: String) {
+          guard !composingText.isEmpty else { return }
+          var counts = learnedCounts[composingText] ?? [:]
+          counts[candidate] = min((counts[candidate] ?? 0) + 1, 10000)
+          learnedCounts[composingText] = counts
+          UserDefaults.standard.set(learnedCounts, forKey: learningKey)
       }
 
       private func showPhrases() {
