@@ -10,6 +10,23 @@ final class KeyboardViewController: UIInputViewController {
       private let keyboardStack = UIStackView()
       private let candidateLabel = UILabel()
       private var composingText = ""
+      private var candidateIndex = 0
+      private let conversionDictionary: [String: [String]] = [
+          "こんにちは": ["今日は", "こんにちは"],
+          "ありがとう": ["有難う", "ありがとう"],
+          "おはよう": ["お早う", "おはよう"],
+          "きょう": ["今日", "京", "きょう"],
+          "あした": ["明日", "あした"],
+          "わたし": ["私", "わたし"],
+          "にほん": ["日本", "二本", "にほん"],
+          "かんじ": ["漢字", "感じ", "幹事"],
+          "へんかん": ["変換", "返還"],
+          "てんき": ["天気", "転機"],
+          "すごい": ["凄い", "すごい", "素晴らしい"],
+          "よろしく": ["宜しく", "よろしく"]
+      ]
+      private let compositionBar = UIStackView()
+      private let compositionLabel = UILabel()
       private let kana: [String: [String]] = [
           "あ": ["あ", "い", "う", "え", "お"],
           "か": ["か", "き", "く", "け", "こ"],
@@ -61,9 +78,7 @@ final class KeyboardViewController: UIInputViewController {
                               keyboardStack.trailingAnchor.constraint(
                                                 equalTo: view.trailingAnchor, constant: -4
                               ),
-                              keyboardStack.topAnchor.constraint(
-                                                equalTo: view.topAnchor, constant: 4
-                              ),
+                              keyboardStack.topAnchor.constraint(\n                                                equalTo: view.topAnchor, constant: 46\n                              ),
                               keyboardStack.bottomAnchor.constraint(
                                                 equalTo: view.bottomAnchor, constant: -4
                               ),
@@ -86,6 +101,20 @@ final class KeyboardViewController: UIInputViewController {
                     candidateLabel.heightAnchor.constraint(equalToConstant: 32)
                 ])
                 phrases = UserDefaults.standard.stringArray(forKey: phraseKey) ?? defaultPhrases
+                compositionBar.axis = .horizontal
+                compositionBar.spacing = 4
+                compositionBar.translatesAutoresizingMaskIntoConstraints = false
+                view.addSubview(compositionBar)
+                NSLayoutConstraint.activate([
+                    compositionBar.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 4),
+                    compositionBar.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -4),
+                    compositionBar.topAnchor.constraint(equalTo: view.topAnchor, constant: 4),
+                    compositionBar.heightAnchor.constraint(equalToConstant: 38),
+                    keyboardStack.topAnchor.constraint(equalTo: compositionBar.bottomAnchor, constant: 4)
+                ])
+                // The composition bar occupies the top area, above the keyboard rows.
+                candidateLabel.isHidden = true
+                refreshCandidates()
                 showKeyboard()
       }
 
@@ -176,7 +205,7 @@ final class KeyboardViewController: UIInputViewController {
               candidateLabel.isHidden = true
               keyboardStack.alpha = 1
               // The pan recognizer cancels the button's touchUpInside for a real flick.
-              if index != 0 { textDocumentProxy.insertText(options[index]) }
+              if index != 0 { appendKana(options[index]) }
           case .cancelled, .failed:
               candidateLabel.isHidden = true
               keyboardStack.alpha = 1
@@ -185,7 +214,7 @@ final class KeyboardViewController: UIInputViewController {
       }
 
       private func transformLastKana() {
-          guard let last = textDocumentProxy.documentContextBeforeInput?.last else { return }
+          guard let last = composingText.last ?? textDocumentProxy.documentContextBeforeInput?.last else { return }
           let value = String(last)
           let replacement: String?
           if let v = voiced[value] { replacement = v }
@@ -196,8 +225,8 @@ final class KeyboardViewController: UIInputViewController {
           else if let original = small.first(where: { $0.value == value })?.key { replacement = original }
           else { replacement = nil }
           if let replacement {
-              textDocumentProxy.deleteBackward()
-              textDocumentProxy.insertText(replacement)
+              if !composingText.isEmpty { composingText.removeLast(); appendKana(replacement) }
+              else { textDocumentProxy.deleteBackward(); textDocumentProxy.insertText(replacement) }
           }
       }
 
@@ -206,6 +235,7 @@ final class KeyboardViewController: UIInputViewController {
 
                 switch key {
                           case "ABC":
+                              commitComposition()
                               mode = .english
                               showKeyboard()
 
@@ -214,19 +244,29 @@ final class KeyboardViewController: UIInputViewController {
                               showKeyboard()
 
                           case "123", "記号":
+                              commitComposition()
                               mode = .symbols
                               showKeyboard()
 
                           case "⌫":
-                              textDocumentProxy.deleteBackward()
+                              if !composingText.isEmpty {
+                                  composingText.removeLast()
+                                  candidateIndex = 0
+                                  refreshCandidates()
+                              } else { textDocumentProxy.deleteBackward() }
 
                           case "空白", "space":
-                              textDocumentProxy.insertText(" ")
+                              if mode == .japanese && !composingText.isEmpty {
+                                  let options = candidates()
+                                  candidateIndex = (candidateIndex + 1) % options.count
+                                  refreshCandidates()
+                              } else { textDocumentProxy.insertText(" ") }
 
                           case "改行", "return":
                               textDocumentProxy.insertText("\n")
 
                           case "定型文":
+                              commitComposition()
                               showPhrases()
 
                           case "戻る":
@@ -250,8 +290,63 @@ final class KeyboardViewController: UIInputViewController {
                               textDocumentProxy.insertText("😊")
 
                           default:
-                              textDocumentProxy.insertText(key)
+                              if mode == .japanese && kana[key] != nil { appendKana(key) }
+                              else { commitComposition(); textDocumentProxy.insertText(key) }
                 }
+      }
+
+
+      private func appendKana(_ value: String) {
+          composingText += value
+          candidateIndex = 0
+          refreshCandidates()
+      }
+
+      private func candidates() -> [String] {
+          guard !composingText.isEmpty else { return [] }
+          var values = conversionDictionary[composingText] ?? []
+          if !values.contains(composingText) { values.append(composingText) }
+          return values
+      }
+
+      private func refreshCandidates() {
+          compositionBar.arrangedSubviews.forEach {
+              compositionBar.removeArrangedSubview($0)
+              $0.removeFromSuperview()
+          }
+          guard !composingText.isEmpty else { return }
+          let options = candidates()
+          for (index, candidate) in options.enumerated() {
+              let button = UIButton(type: .system)
+              button.setTitle(candidate, for: .normal)
+              button.setTitleColor(.white, for: .normal)
+              button.titleLabel?.font = .systemFont(ofSize: 15)
+              button.backgroundColor = index == candidateIndex ? .systemBlue : .darkGray
+              button.layer.cornerRadius = 5
+              button.tag = index
+              button.addTarget(self, action: #selector(commitCandidate(_:)), for: .touchUpInside)
+              compositionBar.addArrangedSubview(button)
+          }
+      }
+
+      @objc private func commitCandidate(_ sender: UIButton) {
+          let options = candidates()
+          guard options.indices.contains(sender.tag) else { return }
+          textDocumentProxy.insertText(options[sender.tag])
+          composingText = ""
+          candidateIndex = 0
+          refreshCandidates()
+      }
+
+      private func commitComposition() {
+          guard !composingText.isEmpty else { return }
+          let options = candidates()
+          if options.indices.contains(candidateIndex) {
+              textDocumentProxy.insertText(options[candidateIndex])
+          }
+          composingText = ""
+          candidateIndex = 0
+          refreshCandidates()
       }
 
       private func showPhrases() {
