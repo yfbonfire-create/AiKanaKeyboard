@@ -39,4 +39,4 @@ targets:
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).KeyboardViewController
           NSExtensionAttributes:
             PrimaryLanguage: ja-JP
-            RequestsOpenAccess: false
+            RequestsOpenAccess: true
