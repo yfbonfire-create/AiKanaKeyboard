@@ -78,7 +78,7 @@ final class KeyboardViewController: UIInputViewController {
                               keyboardStack.trailingAnchor.constraint(
                                                 equalTo: view.trailingAnchor, constant: -4
                               ),
-                              keyboardStack.topAnchor.constraint(\n                                                equalTo: view.topAnchor, constant: 46\n                              ),
+                              keyboardStack.topAnchor.constraint(equalTo: view.topAnchor, constant: 46),
                               keyboardStack.bottomAnchor.constraint(
                                                 equalTo: view.bottomAnchor, constant: -4
                               ),
@@ -97,7 +97,7 @@ final class KeyboardViewController: UIInputViewController {
                 NSLayoutConstraint.activate([
                     candidateLabel.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 8),
                     candidateLabel.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -8),
-                    candidateLabel.topAnchor.constraint(equalTo: view.topAnchor, constant: 4),
+                    candidateLabel.bottomAnchor.constraint(equalTo: view.topAnchor, constant: 0),
                     candidateLabel.heightAnchor.constraint(equalToConstant: 32)
                 ])
                 phrases = UserDefaults.standard.stringArray(forKey: phraseKey) ?? defaultPhrases
@@ -109,8 +109,7 @@ final class KeyboardViewController: UIInputViewController {
                     compositionBar.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 4),
                     compositionBar.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -4),
                     compositionBar.topAnchor.constraint(equalTo: view.topAnchor, constant: 4),
-                    compositionBar.heightAnchor.constraint(equalToConstant: 38),
-                    keyboardStack.topAnchor.constraint(equalTo: compositionBar.bottomAnchor, constant: 4)
+                    compositionBar.heightAnchor.constraint(equalToConstant: 38)
                 ])
                 // The composition bar occupies the top area, above the keyboard rows.
                 candidateLabel.isHidden = true
