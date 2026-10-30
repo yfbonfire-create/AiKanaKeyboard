@@ -540,38 +540,81 @@ final class KeyboardViewController: UIInputViewController {
                 addRow(["戻る", "クリップボード", "＋登録", "AI設定"])
                 for phrase in phrases { addRow([phrase]) }
       }
-      private func showCloudSettings() {
-          let status = cloudConsent ? "オン（利用希望のみ）" : "オフ"
-          let accessStatus = hasFullAccess ? "許可済み" : "未許可"
-          let message = """
-          クラウド変換の利用希望: \(status)
-          iOSフルアクセス: \(accessStatus)
-
-          現在は接続先が未設定のため、オンにしても入力内容は送信されません。
-          将来の通信実装では、フルアクセス許可と接続先の確認が必要です。
-          このバージョンはオフライン候補のみ利用します。
-          """
-          let alert = UIAlertController(title: "AI変換の設定", message: message, preferredStyle: .alert)
-          alert.addTextField { field in
-              field.placeholder = "テスト用Secret（保存しません）"
-              field.isSecureTextEntry = true
+      private var settingsPanel: UIView?
+      private func dismissSettingsPanel() {
+          settingsPanel?.removeFromSuperview()
+          settingsPanel = nil
+      }
+      private func openSettingsPanel(title: String, initial: String, secure: Bool = false,
+                                     onSave: @escaping (String) -> Void,
+                                     onDelete: (() -> Void)? = nil) {
+          dismissSettingsPanel()
+          let panel = UIView()
+          panel.backgroundColor = UIColor(red: 0.16, green: 0.18, blue: 0.22, alpha: 1)
+          panel.layer.cornerRadius = 12
+          panel.translatesAutoresizingMaskIntoConstraints = false
+          view.addSubview(panel)
+          let heading = UILabel()
+          heading.text = title
+          heading.textColor = .white
+          heading.font = .boldSystemFont(ofSize: 16)
+          let field = UITextField()
+          field.borderStyle = .roundedRect
+          field.text = initial
+          field.isSecureTextEntry = secure
+          field.placeholder = title
+          field.autocorrectionType = .no
+          field.accessibilityIdentifier = "AiKanaSettingsInput"
+          let buttons = UIStackView()
+          buttons.axis = .horizontal
+          buttons.spacing = 8
+          buttons.distribution = .fillEqually
+          func action(_ name: String, _ handler: @escaping () -> Void) {
+              let button = UIButton(type: .system)
+              button.setTitle(name, for: .normal)
+              button.setTitleColor(.white, for: .normal)
+              button.backgroundColor = UIColor(white: 0.28, alpha: 1)
+              button.layer.cornerRadius = 6
+              button.addAction(UIAction { _ in handler() }, for: .touchUpInside)
+              buttons.addArrangedSubview(button)
           }
-          alert.addAction(UIAlertAction(title: "オフにする", style: .default) { [weak self] _ in
-              self?.cloudConsent = false
-              self?.temporaryTestToken = nil
-              self?.pendingCloudRequest?.cancel()
-              UserDefaults.standard.set(false, forKey: self?.cloudConsentKey ?? "AiKana.cloudConsent.v1")
-          })
-          alert.addAction(UIAlertAction(title: "利用希望をオン", style: .default) { [weak self, weak alert] _ in
+          action("戻る") { [weak self] in self?.dismissSettingsPanel() }
+          if let onDelete {
+              action("削除") { [weak self] in onDelete(); self?.dismissSettingsPanel() }
+          }
+          action("保存") { [weak self, weak field] in
+              onSave(field?.text ?? "")
+              self?.dismissSettingsPanel()
+          }
+          let stack = UIStackView(arrangedSubviews: [heading, field, buttons])
+          stack.axis = .vertical
+          stack.spacing = 10
+          stack.translatesAutoresizingMaskIntoConstraints = false
+          panel.addSubview(stack)
+          NSLayoutConstraint.activate([
+              panel.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 8),
+              panel.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -8),
+              panel.topAnchor.constraint(equalTo: view.topAnchor, constant: 4),
+              panel.bottomAnchor.constraint(lessThanOrEqualTo: view.bottomAnchor, constant: -4),
+              stack.leadingAnchor.constraint(equalTo: panel.leadingAnchor, constant: 10),
+              stack.trailingAnchor.constraint(equalTo: panel.trailingAnchor, constant: -10),
+              stack.topAnchor.constraint(equalTo: panel.topAnchor, constant: 10),
+              stack.bottomAnchor.constraint(equalTo: panel.bottomAnchor, constant: -10),
+              field.heightAnchor.constraint(equalToConstant: 38),
+              buttons.heightAnchor.constraint(equalToConstant: 38)
+          ])
+          settingsPanel = panel
+      }
+      private func showCloudSettings() {
+          openSettingsPanel(title: "AI Secret（空欄でオフ）", initial: temporaryTestToken ?? "", secure: true,
+                            onSave: { [weak self] value in
               guard let self else { return }
-              self.cloudConsent = true
-              // Prototype only. Token is held in memory, never saved to UserDefaults.
-              self.temporaryTestToken = alert?.textFields?.first?.text
-              UserDefaults.standard.set(true, forKey: self.cloudConsentKey)
+              let token = value.trimmingCharacters(in: .whitespacesAndNewlines)
+              self.cloudConsent = !token.isEmpty && self.hasFullAccess
+              self.temporaryTestToken = self.cloudConsent ? token : nil
+              UserDefaults.standard.set(self.cloudConsent, forKey: self.cloudConsentKey)
               self.scheduleCloudCandidates()
           })
-          alert.addAction(UIAlertAction(title: "キャンセル", style: .cancel))
-          present(alert, animated: true)
       }
 
       private func savePhrases() {
@@ -588,32 +631,23 @@ final class KeyboardViewController: UIInputViewController {
       }
 
       private func promptPhrase(_ original: String?) {
-          let alert = UIAlertController(title: original == nil ? "定型文を登録" : "定型文を編集",
-                                        message: "文章を入力してください", preferredStyle: .alert)
-          alert.addTextField { field in
-              field.text = original
-              field.placeholder = "定型文"
-          }
-          alert.addAction(UIAlertAction(title: "キャンセル", style: .cancel))
-          if let original {
-              alert.addAction(UIAlertAction(title: "削除", style: .destructive) { [weak self] _ in
-                  guard let self else { return }
-                  self.phrases.removeAll { $0 == original }
-                  self.savePhrases()
-              })
-          }
-          alert.addAction(UIAlertAction(title: "保存", style: .default) { [weak self, weak alert] _ in
-              guard let self,
-                    let value = alert?.textFields?.first?.text?.trimmingCharacters(in: .whitespacesAndNewlines),
-                    !value.isEmpty else { return }
+          openSettingsPanel(title: original == nil ? "定型文を登録" : "定型文を編集",
+                            initial: original ?? "", onSave: { [weak self] value in
+              guard let self else { return }
+              let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+              guard !trimmed.isEmpty else { return }
               if let original, let index = self.phrases.firstIndex(of: original) {
-                  self.phrases[index] = value
+                  self.phrases[index] = trimmed
               } else {
-                  self.phrases.append(value)
+                  self.phrases.append(trimmed)
               }
               self.savePhrases()
+          }, onDelete: original.map { phrase in
+              { [weak self] in
+                  self?.phrases.removeAll { $0 == phrase }
+                  self?.savePhrases()
+              }
           })
-          present(alert, animated: true)
       }
 
 }
