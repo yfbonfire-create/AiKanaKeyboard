@@ -34,6 +34,8 @@ jobs:
           APP=build/Build/Products/Release-iphoneos/AiKanaKeyboard.app
           EXT="$APP/PlugIns/AiKanaExtension.appex"
           test -d "$EXT"
+          test -f "$EXT/lexicon.tsv" || { echo "ERROR: lexicon.tsv is missing from keyboard extension"; exit 1; }
+          grep -q "$(printf 'きょう\\t今日')" "$EXT/lexicon.tsv" || { echo "ERROR: sample dictionary entry missing"; exit 1; }
           test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")" = "jp.aikana.keyboard.v2"
           test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$EXT/Info.plist")" = "jp.aikana.keyboard.v2.extension"
           mkdir -p dist/Payload
