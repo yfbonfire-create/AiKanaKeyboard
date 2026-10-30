@@ -56,21 +56,29 @@ export default {
           { role: "user", content: reading }
         ],
         max_tokens: 160,
-        temperature: 0.2
+        temperature: 0.2,
+        response_format: {
+          type: "json_schema",
+          json_schema: {
+            type: "object",
+            properties: {
+              candidates: { type: "array", items: { type: "string" } }
+            },
+            required: ["candidates"]
+          }
+        }
       });
       stage = "parse";
-      const output = result && typeof result.response === "string" ? result.response : "";
-      const start = output.indexOf("[");
-      const end = output.lastIndexOf("]");
-      let candidates = [];
-      if (start !== -1 && end > start) {
-        const parsed = JSON.parse(output.slice(start, end + 1));
-        if (Array.isArray(parsed)) {
-          const valid = parsed.filter(v => typeof v === "string");
-          const cleaned = valid.map(v => v.trim()).filter(v => v.length > 0 && Array.from(v).length <= 30);
-          candidates = Array.from(new Set(cleaned)).slice(0, 5);
-        }
+      const response = result && result.response;
+      let parsed = response;
+      if (typeof response === "string") {
+        parsed = JSON.parse(response);
       }
+      const list = Array.isArray(parsed) ? parsed : parsed && parsed.candidates;
+      const candidates = Array.isArray(list)
+        ? Array.from(new Set(list.filter(v => typeof v === "string")
+            .map(v => v.trim()).filter(v => v.length > 0 && Array.from(v).length <= 30))).slice(0, 5)
+        : [];
       return respond({ candidates: candidates });
     } catch (error) {
       const category = error && typeof error.name === "string" ? error.name.slice(0, 40) : "UnknownError";
