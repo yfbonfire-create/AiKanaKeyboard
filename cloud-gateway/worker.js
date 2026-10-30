@@ -74,7 +74,10 @@ export default {
       return respond({ candidates: candidates });
     } catch (error) {
       const category = error && typeof error.name === "string" ? error.name.slice(0, 40) : "UnknownError";
-      console.error("AiKana AI failure", { stage: stage, category: category });
+      const rawMessage = error && typeof error.message === "string" ? error.message : "";
+      // Log only short provider diagnostics. Do not log readings, prompts, or tokens.
+      const safeMessage = rawMessage.replace(/[\r\n]/g, " ").slice(0, 240);
+      console.error("AiKana AI failure", { stage: stage, category: category, detail: safeMessage });
       return respond({ candidates: [], error: "AI unavailable", stage: stage }, 502);
     }
   }
