@@ -120,6 +120,8 @@ final class KeyboardViewController: UIInputViewController {
           "ら": ["ら", "り", "る", "れ", "ろ"],
           "わ": ["わ", "を", "ん", "ー", "〜"]
       ]
+      private let cloudConsentKey = "AiKana.cloudConsent.v1"
+      private var cloudConsent = false
       private let phraseKey = "AiKana.savedPhrases.v1"
       private var phrases: [String] = []
       private let defaultPhrases = ["お世話になっております。", "よろしくお願いいたします。", "後ほどご連絡いたします。"]
@@ -182,6 +184,7 @@ final class KeyboardViewController: UIInputViewController {
                     candidateLabel.heightAnchor.constraint(equalToConstant: 32)
                 ])
                 phrases = UserDefaults.standard.stringArray(forKey: phraseKey) ?? defaultPhrases
+                cloudConsent = UserDefaults.standard.bool(forKey: cloudConsentKey)
                 learnedCounts = UserDefaults.standard.dictionary(forKey: learningKey) as? [String: [String: Int]] ?? [:]
                 candidateScroll.showsHorizontalScrollIndicator = false
                 candidateScroll.translatesAutoresizingMaskIntoConstraints = false
@@ -364,6 +367,9 @@ final class KeyboardViewController: UIInputViewController {
                           case "＋登録":
                               promptPhrase(nil)
 
+                          case "AI設定":
+                              showCloudSettings()
+
                           case "クリップボード":
                               if let copied = UIPasteboard.general.string, !copied.isEmpty {
                                   textDocumentProxy.insertText(copied)
@@ -502,9 +508,30 @@ final class KeyboardViewController: UIInputViewController {
                               $0.removeFromSuperview()
                 }
 
-                addRow(["戻る", "クリップボード", "＋登録"])
+                addRow(["戻る", "クリップボード", "＋登録", "AI設定"])
                 for phrase in phrases { addRow([phrase]) }
       }
+      private func showCloudSettings() {
+          let status = cloudConsent ? "オン" : "オフ"
+          let message = """
+          クラウド変換の利用希望: \(status)
+
+          現在は接続先が未設定のため、オンにしても入力内容は送信されません。
+          将来の通信実装では、フルアクセス許可と接続先の確認が必要です。
+          """
+          let alert = UIAlertController(title: "AI変換の設定", message: message, preferredStyle: .alert)
+          alert.addAction(UIAlertAction(title: "オフにする", style: .default) { [weak self] _ in
+              self?.cloudConsent = false
+              UserDefaults.standard.set(false, forKey: self?.cloudConsentKey ?? "AiKana.cloudConsent.v1")
+          })
+          alert.addAction(UIAlertAction(title: "利用希望をオン", style: .default) { [weak self] _ in
+              self?.cloudConsent = true
+              UserDefaults.standard.set(true, forKey: self?.cloudConsentKey ?? "AiKana.cloudConsent.v1")
+          })
+          alert.addAction(UIAlertAction(title: "キャンセル", style: .cancel))
+          present(alert, animated: true)
+      }
+
       private func savePhrases() {
           UserDefaults.standard.set(phrases, forKey: phraseKey)
           showPhrases()
