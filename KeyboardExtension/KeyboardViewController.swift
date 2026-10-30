@@ -122,6 +122,10 @@ final class KeyboardViewController: UIInputViewController {
       ]
       private let cloudConsentKey = "AiKana.cloudConsent.v1"
       private var cloudConsent = false
+      private var temporaryTestToken: String?
+      private let cloudClient = AiKanaCloudCandidates()
+      private let cloudEndpoint = URL(string: "https://aikana-ai.yfbonfire-068.workers.dev/candidates")
+      private var pendingCloudRequest: DispatchWorkItem?
       private let phraseKey = "AiKana.savedPhrases.v1"
       private var phrases: [String] = []
       private let defaultPhrases = ["お世話になっております。", "よろしくお願いいたします。", "後ほどご連絡いたします。"]
@@ -406,6 +410,31 @@ final class KeyboardViewController: UIInputViewController {
           remoteCandidatesReading = ""
           candidateIndex = 0
           refreshCandidates()
+          scheduleCloudCandidates()
+      }
+
+      private func scheduleCloudCandidates() {
+          pendingCloudRequest?.cancel()
+          guard cloudConsent, hasFullAccess,
+                temporaryTestToken != nil,
+                !composingText.isEmpty else { return }
+          let reading = composingText
+          let token = temporaryTestToken
+          let work = DispatchWorkItem { [weak self] in
+              guard let self, self.composingText == reading else { return }
+              self.cloudClient.fetch(reading: reading, endpoint: self.cloudEndpoint,
+                                     consent: self.cloudConsent && self.hasFullAccess,
+                                     testToken: token) { [weak self] result in
+                  DispatchQueue.main.async {
+                      guard let self, self.composingText == reading, self.cloudConsent else { return }
+                      if case .success(let candidates) = result {
+                          self.applyRemoteCandidates(candidates, for: reading)
+                      }
+                  }
+              }
+          }
+          pendingCloudRequest = work
+          DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: work)
       }
 
       private func candidates() -> [String] {
@@ -523,13 +552,23 @@ final class KeyboardViewController: UIInputViewController {
           このバージョンはオフライン候補のみ利用します。
           """
           let alert = UIAlertController(title: "AI変換の設定", message: message, preferredStyle: .alert)
+          alert.addTextField { field in
+              field.placeholder = "テスト用Secret（保存しません）"
+              field.isSecureTextEntry = true
+          }
           alert.addAction(UIAlertAction(title: "オフにする", style: .default) { [weak self] _ in
               self?.cloudConsent = false
+              self?.temporaryTestToken = nil
+              self?.pendingCloudRequest?.cancel()
               UserDefaults.standard.set(false, forKey: self?.cloudConsentKey ?? "AiKana.cloudConsent.v1")
           })
-          alert.addAction(UIAlertAction(title: "利用希望をオン", style: .default) { [weak self] _ in
-              self?.cloudConsent = true
-              UserDefaults.standard.set(true, forKey: self?.cloudConsentKey ?? "AiKana.cloudConsent.v1")
+          alert.addAction(UIAlertAction(title: "利用希望をオン", style: .default) { [weak self, weak alert] _ in
+              guard let self else { return }
+              self.cloudConsent = true
+              // Prototype only. Token is held in memory, never saved to UserDefaults.
+              self.temporaryTestToken = alert?.textFields?.first?.text
+              UserDefaults.standard.set(true, forKey: self.cloudConsentKey)
+              self.scheduleCloudCandidates()
           })
           alert.addAction(UIAlertAction(title: "キャンセル", style: .cancel))
           present(alert, animated: true)
