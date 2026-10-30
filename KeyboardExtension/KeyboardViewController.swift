@@ -13,6 +13,7 @@ final class KeyboardViewController: UIInputViewController {
       private var candidateIndex = 0
       private let learningKey = "AiKana.conversionLearning.v1"
       private var learnedCounts: [String: [String: Int]] = [:]
+      private let bundledDictionary = AiKanaLexicon.load()
       private let conversionDictionary: [String: [String]] = [
           "こんにちは": ["今日は", "こんにちは"],
           "ありがとう": ["有難う", "ありがとう"],
@@ -361,7 +362,10 @@ final class KeyboardViewController: UIInputViewController {
 
       private func candidates() -> [String] {
           guard !composingText.isEmpty else { return [] }
-          var values = conversionDictionary[composingText] ?? []
+          var values = bundledDictionary[composingText] ?? []
+          for candidate in conversionDictionary[composingText] ?? [] where !values.contains(candidate) {
+              values.append(candidate)
+          }
           // Always preserve the original reading as a safe fallback.
           if !values.contains(composingText) { values.append(composingText) }
           // Add katakana as an alternative for readings, including unknown words.
@@ -371,12 +375,12 @@ final class KeyboardViewController: UIInputViewController {
           }
           // Prefix completion is a prediction, not a replacement for full conversion.
           // Limit to a few matches so candidates remain responsive.
-          let completions = conversionDictionary.keys
+          let completions = Set(conversionDictionary.keys).union(bundledDictionary.keys)
               .filter { $0.hasPrefix(composingText) && $0 != composingText }
               .sorted()
               .prefix(3)
           for reading in completions {
-              if let first = conversionDictionary[reading]?.first, !values.contains(first) {
+              if let first = (bundledDictionary[reading] ?? conversionDictionary[reading])?.first, !values.contains(first) {
                   values.append(first)
               }
           }
