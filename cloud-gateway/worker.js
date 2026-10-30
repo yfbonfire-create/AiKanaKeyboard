@@ -45,6 +45,7 @@ export default {
         Array.from(reading).length > 40) {
       return respond({ error: "Invalid reading" }, 400);
     }
+    let stage = "inference";
     try {
       const result = await env.AI.run(MODEL, {
         messages: [
@@ -57,7 +58,8 @@ export default {
         max_tokens: 160,
         temperature: 0.2
       });
-      const output = typeof result.response === "string" ? result.response : "";
+      stage = "parse";
+      const output = result && typeof result.response === "string" ? result.response : "";
       const start = output.indexOf("[");
       const end = output.lastIndexOf("]");
       let candidates = [];
@@ -71,7 +73,9 @@ export default {
       }
       return respond({ candidates: candidates });
     } catch (error) {
-      return respond({ candidates: [], error: "AI unavailable" }, 502);
+      const category = error && typeof error.name === "string" ? error.name.slice(0, 40) : "UnknownError";
+      console.error("AiKana AI failure", { stage: stage, category: category });
+      return respond({ candidates: [], error: "AI unavailable", stage: stage }, 502);
     }
   }
 };
