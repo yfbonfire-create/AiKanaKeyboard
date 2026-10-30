@@ -14,6 +14,21 @@ final class KeyboardViewController: UIInputViewController {
       private let learningKey = "AiKana.conversionLearning.v1"
       private var learnedCounts: [String: [String: Int]] = [:]
       private let bundledDictionary = AiKanaLexicon.load()
+      private lazy var completionIndex: [String: [String]] = {
+          let readings = Set(conversionDictionary.keys).union(bundledDictionary.keys).sorted()
+          var index: [String: [String]] = [:]
+          for reading in readings {
+              let chars = Array(reading)
+              guard chars.count > 1 else { continue }
+              for length in 1..<chars.count {
+                  let prefix = String(chars.prefix(length))
+                  if (index[prefix]?.count ?? 0) < 12 {
+                      index[prefix, default: []].append(reading)
+                  }
+              }
+          }
+          return index
+      }()
       private let conversionDictionary: [String: [String]] = [
           "こんにちは": ["今日は", "こんにちは"],
           "ありがとう": ["有難う", "ありがとう"],
@@ -375,10 +390,7 @@ final class KeyboardViewController: UIInputViewController {
           }
           // Prefix completion is a prediction, not a replacement for full conversion.
           // Limit to a few matches so candidates remain responsive.
-          let completions = Set(conversionDictionary.keys).union(bundledDictionary.keys)
-              .filter { $0.hasPrefix(composingText) && $0 != composingText }
-              .sorted()
-              .prefix(3)
+          let completions = (completionIndex[composingText] ?? []).prefix(3)
           for reading in completions {
               if let first = (bundledDictionary[reading] ?? conversionDictionary[reading])?.first, !values.contains(first) {
                   values.append(first)
