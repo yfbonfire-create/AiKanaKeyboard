@@ -130,6 +130,14 @@ final class KeyboardViewController: UIInputViewController {
                           case "定型文":
                               showPhrases()
 
+                          case "戻る":
+                              showKeyboard()
+
+                          case "クリップボード":
+                              if let copied = UIPasteboard.general.string, !copied.isEmpty {
+                                  textDocumentProxy.insertText(copied)
+                              }
+
                           case "🌐":
                               advanceToNextInputMode()
 
