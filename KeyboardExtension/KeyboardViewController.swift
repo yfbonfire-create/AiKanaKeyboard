@@ -89,6 +89,22 @@ final class KeyboardViewController: UIInputViewController {
           "ひつよう": ["必要"],
           "じゅうよう": ["重要"]
       ]
+      // Local paraphrases share the ordinary candidate row.
+      // Cloud candidates will be supplied here only after explicit network consent.
+      private let paraphraseDictionary: [String: [String]] = [
+          "すごい": ["素晴らしい", "見事", "驚異的"],
+          "ありがとう": ["感謝します", "ありがとうございます"],
+          "よろしく": ["よろしくお願いします", "どうぞよろしく"],
+          "だいじょうぶ": ["問題ありません", "差し支えありません"],
+          "たのしい": ["愉快", "面白い"],
+          "うれしい": ["喜ばしい", "幸せ"],
+          "ひつよう": ["不可欠", "必要不可欠"],
+          "じゅうよう": ["大切", "肝心"],
+          "かくにん": ["チェック", "点検"],
+          "へんこう": ["修正", "切り替え"]
+      ]
+      private var remoteCandidates: [String] = []
+      private var remoteCandidatesReading = ""
       private let compositionBar = UIStackView()
       private let candidateScroll = UIScrollView()
       private let compositionLabel = UILabel()
@@ -369,8 +385,19 @@ final class KeyboardViewController: UIInputViewController {
       }
 
 
+      // Future cloud responses must match the current reading to avoid stale suggestions.
+      // No network requests or typed text transmission are performed in this version.
+      private func applyRemoteCandidates(_ suggestions: [String], for reading: String) {
+          guard reading == composingText else { return }
+          remoteCandidatesReading = reading
+          remoteCandidates = Array(suggestions.filter { !$0.isEmpty && $0.count <= 80 }.prefix(8))
+          refreshCandidates()
+      }
+
       private func appendKana(_ value: String) {
           composingText += value
+          remoteCandidates = []
+          remoteCandidatesReading = ""
           candidateIndex = 0
           refreshCandidates()
       }
@@ -382,6 +409,14 @@ final class KeyboardViewController: UIInputViewController {
               values.append(candidate)
           }
           // Always preserve the original reading as a safe fallback.
+          for suggestion in paraphraseDictionary[composingText] ?? [] where !values.contains(suggestion) {
+              values.append(suggestion)
+          }
+          if remoteCandidatesReading == composingText {
+              for suggestion in remoteCandidates where !values.contains(suggestion) {
+                  values.append(suggestion)
+              }
+          }
           if !values.contains(composingText) { values.append(composingText) }
           // Add katakana as an alternative for readings, including unknown words.
           let katakana = composingText.applyingTransform(.hiraganaToKatakana, reverse: false) ?? composingText
