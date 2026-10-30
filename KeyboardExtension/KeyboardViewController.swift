@@ -512,12 +512,15 @@ final class KeyboardViewController: UIInputViewController {
                 for phrase in phrases { addRow([phrase]) }
       }
       private func showCloudSettings() {
-          let status = cloudConsent ? "オン" : "オフ"
+          let status = cloudConsent ? "オン（利用希望のみ）" : "オフ"
+          let accessStatus = hasFullAccess ? "許可済み" : "未許可"
           let message = """
           クラウド変換の利用希望: \(status)
+          iOSフルアクセス: \(accessStatus)
 
           現在は接続先が未設定のため、オンにしても入力内容は送信されません。
           将来の通信実装では、フルアクセス許可と接続先の確認が必要です。
+          このバージョンはオフライン候補のみ利用します。
           """
           let alert = UIAlertController(title: "AI変換の設定", message: message, preferredStyle: .alert)
           alert.addAction(UIAlertAction(title: "オフにする", style: .default) { [weak self] _ in
