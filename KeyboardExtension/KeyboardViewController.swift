@@ -540,70 +540,123 @@ final class KeyboardViewController: UIInputViewController {
                 addRow(["戻る", "クリップボード", "＋登録", "AI設定"])
                 for phrase in phrases { addRow([phrase]) }
       }
+
       private var settingsPanel: UIView?
+      private var settingsValue = ""
+      private var settingsSecure = false
+      private var settingsLabel: UILabel?
+      private var settingsKeys: UIStackView?
+      private var settingsMode = 0
+      private var settingsSave: ((String) -> Void)?
+      private var settingsDelete: (() -> Void)?
       private func dismissSettingsPanel() {
           settingsPanel?.removeFromSuperview()
           settingsPanel = nil
+          settingsLabel = nil
+          settingsKeys = nil
+          settingsSave = nil
+          settingsDelete = nil
+      }
+      private func settingsTap(_ key: String) {
+          switch key {
+          case "⌫": if !settingsValue.isEmpty { settingsValue.removeLast() }
+          case "空白": settingsValue += " "
+          case "貼付": settingsValue += UIPasteboard.general.string ?? ""
+          case "かな": settingsMode = 0
+          case "ABC": settingsMode = 1
+          case "123": settingsMode = 2
+          case "保存": settingsSave?(settingsValue); dismissSettingsPanel(); return
+          case "戻る": dismissSettingsPanel(); return
+          case "削除": settingsDelete?(); dismissSettingsPanel(); return
+          default: settingsValue += key
+          }
+          settingsLabel?.text = settingsSecure ? String(repeating: "●", count: settingsValue.count) : settingsValue
+          renderSettingsKeys()
+      }
+      private func renderSettingsKeys() {
+          guard let stack = settingsKeys else { return }
+          stack.arrangedSubviews.forEach { stack.removeArrangedSubview($0); $0.removeFromSuperview() }
+          let rows: [[String]]
+          switch settingsMode {
+          case 1:
+              rows = [Array("1234567890").map(String.init), Array("qwertyuiop").map(String.init), Array("asdfghjkl").map(String.init), Array("zxcvbnm").map(String.init)]
+          case 2:
+              rows = [Array("1234567890").map(String.init), ["@","#","$","%","&","-","+","="], [".",",","!","?","_",":","/","*"]]
+          default:
+              rows = [["あ","い","う","え","お","か","き","く","け","こ"],
+                      ["さ","し","す","せ","そ","た","ち","つ","て","と"],
+                      ["な","に","ぬ","ね","の","は","ひ","ふ","へ","ほ"],
+                      ["ま","み","む","め","も","や","ゆ","よ","ら","り","る","れ","ろ","わ","を","ん"]]
+          }
+          for keys in rows + [["かな","ABC","123","空白","⌫","貼付","戻る","保存"]] {
+              let row = UIStackView()
+              row.axis = .horizontal
+              row.spacing = 2
+              row.distribution = .fillEqually
+              for key in keys {
+                  let button = UIButton(type: .system)
+                  button.setTitle(key, for: .normal)
+                  button.titleLabel?.font = .systemFont(ofSize: 13)
+                  button.setTitleColor(.white, for: .normal)
+                  button.backgroundColor = UIColor(white: 0.32, alpha: 1)
+                  button.addAction(UIAction { [weak self] _ in self?.settingsTap(key) }, for: .touchUpInside)
+                  row.addArrangedSubview(button)
+              }
+              stack.addArrangedSubview(row)
+          }
+          if settingsDelete != nil {
+              let button = UIButton(type: .system)
+              button.setTitle("定型文を削除", for: .normal)
+              button.addAction(UIAction { [weak self] _ in self?.settingsTap("削除") }, for: .touchUpInside)
+              stack.addArrangedSubview(button)
+          }
       }
       private func openSettingsPanel(title: String, initial: String, secure: Bool = false,
                                      onSave: @escaping (String) -> Void,
                                      onDelete: (() -> Void)? = nil) {
           dismissSettingsPanel()
+          settingsValue = initial
+          settingsSecure = secure
+          settingsMode = secure ? 1 : 0
+          settingsSave = onSave
+          settingsDelete = onDelete
           let panel = UIView()
           panel.backgroundColor = UIColor(red: 0.16, green: 0.18, blue: 0.22, alpha: 1)
-          panel.layer.cornerRadius = 12
           panel.translatesAutoresizingMaskIntoConstraints = false
           view.addSubview(panel)
           let heading = UILabel()
           heading.text = title
           heading.textColor = .white
-          heading.font = .boldSystemFont(ofSize: 16)
-          let field = UITextField()
-          field.borderStyle = .roundedRect
-          field.text = initial
-          field.isSecureTextEntry = secure
-          field.placeholder = title
-          field.autocorrectionType = .no
-          field.accessibilityIdentifier = "AiKanaSettingsInput"
-          let buttons = UIStackView()
-          buttons.axis = .horizontal
-          buttons.spacing = 8
-          buttons.distribution = .fillEqually
-          func action(_ name: String, _ handler: @escaping () -> Void) {
-              let button = UIButton(type: .system)
-              button.setTitle(name, for: .normal)
-              button.setTitleColor(.white, for: .normal)
-              button.backgroundColor = UIColor(white: 0.28, alpha: 1)
-              button.layer.cornerRadius = 6
-              button.addAction(UIAction { _ in handler() }, for: .touchUpInside)
-              buttons.addArrangedSubview(button)
-          }
-          action("戻る") { [weak self] in self?.dismissSettingsPanel() }
-          if let onDelete {
-              action("削除") { [weak self] in onDelete(); self?.dismissSettingsPanel() }
-          }
-          action("保存") { [weak self, weak field] in
-              onSave(field?.text ?? "")
-              self?.dismissSettingsPanel()
-          }
-          let stack = UIStackView(arrangedSubviews: [heading, field, buttons])
+          let display = UILabel()
+          display.textColor = .white
+          display.backgroundColor = UIColor(white: 0.25, alpha: 1)
+          display.numberOfLines = 2
+          settingsLabel = display
+          let keys = UIStackView()
+          keys.axis = .vertical
+          keys.distribution = .fillEqually
+          keys.spacing = 2
+          settingsKeys = keys
+          let stack = UIStackView(arrangedSubviews: [heading, display, keys])
           stack.axis = .vertical
-          stack.spacing = 10
+          stack.spacing = 4
           stack.translatesAutoresizingMaskIntoConstraints = false
           panel.addSubview(stack)
           NSLayoutConstraint.activate([
-              panel.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 8),
-              panel.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -8),
-              panel.topAnchor.constraint(equalTo: view.topAnchor, constant: 4),
-              panel.bottomAnchor.constraint(lessThanOrEqualTo: view.bottomAnchor, constant: -4),
-              stack.leadingAnchor.constraint(equalTo: panel.leadingAnchor, constant: 10),
-              stack.trailingAnchor.constraint(equalTo: panel.trailingAnchor, constant: -10),
-              stack.topAnchor.constraint(equalTo: panel.topAnchor, constant: 10),
-              stack.bottomAnchor.constraint(equalTo: panel.bottomAnchor, constant: -10),
-              field.heightAnchor.constraint(equalToConstant: 38),
-              buttons.heightAnchor.constraint(equalToConstant: 38)
+              panel.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 4),
+              panel.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -4),
+              panel.topAnchor.constraint(equalTo: view.topAnchor, constant: 2),
+              panel.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -2),
+              stack.leadingAnchor.constraint(equalTo: panel.leadingAnchor, constant: 4),
+              stack.trailingAnchor.constraint(equalTo: panel.trailingAnchor, constant: -4),
+              stack.topAnchor.constraint(equalTo: panel.topAnchor, constant: 4),
+              stack.bottomAnchor.constraint(equalTo: panel.bottomAnchor, constant: -4),
+              heading.heightAnchor.constraint(equalToConstant: 20),
+              display.heightAnchor.constraint(equalToConstant: 32)
           ])
           settingsPanel = panel
+          settingsLabel?.text = secure ? String(repeating: "●", count: initial.count) : initial
+          renderSettingsKeys()
       }
       private func showCloudSettings() {
           openSettingsPanel(title: "AI Secret（空欄でオフ）", initial: temporaryTestToken ?? "", secure: true,
