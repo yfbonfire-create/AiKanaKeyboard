@@ -362,7 +362,24 @@ final class KeyboardViewController: UIInputViewController {
       private func candidates() -> [String] {
           guard !composingText.isEmpty else { return [] }
           var values = conversionDictionary[composingText] ?? []
+          // Always preserve the original reading as a safe fallback.
           if !values.contains(composingText) { values.append(composingText) }
+          // Add katakana as an alternative for readings, including unknown words.
+          let katakana = composingText.applyingTransform(.hiraganaToKatakana, reverse: false) ?? composingText
+          if katakana != composingText && !values.contains(katakana) {
+              values.append(katakana)
+          }
+          // Prefix completion is a prediction, not a replacement for full conversion.
+          // Limit to a few matches so candidates remain responsive.
+          let completions = conversionDictionary.keys
+              .filter { $0.hasPrefix(composingText) && $0 != composingText }
+              .sorted()
+              .prefix(3)
+          for reading in completions {
+              if let first = conversionDictionary[reading]?.first, !values.contains(first) {
+                  values.append(first)
+              }
+          }
           let scores = learnedCounts[composingText] ?? [:]
           let positions = Dictionary(uniqueKeysWithValues: values.enumerated().map { ($0.element, $0.offset) })
           return values.sorted {
