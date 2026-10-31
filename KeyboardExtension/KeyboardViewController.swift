@@ -541,11 +541,16 @@ final class KeyboardViewController: UIInputViewController {
                 for phrase in phrases { addRow([phrase]) }
       }
 
+
       private var settingsPanel: UIView?
       private var settingsValue = ""
+      private var settingsReading = ""
       private var settingsSecure = false
+      private var settingsUppercase = false
+      private var settingsSmallKana = false
       private var settingsLabel: UILabel?
       private var settingsKeys: UIStackView?
+      private var settingsCandidates: UIStackView?
       private var settingsMode = 0
       private var settingsSave: ((String) -> Void)?
       private var settingsDelete: (() -> Void)?
@@ -554,24 +559,87 @@ final class KeyboardViewController: UIInputViewController {
           settingsPanel = nil
           settingsLabel = nil
           settingsKeys = nil
+          settingsCandidates = nil
           settingsSave = nil
           settingsDelete = nil
+          settingsReading = ""
+      }
+      private func settingsOptions() -> [String] {
+          guard !settingsReading.isEmpty else { return [] }
+          var values = bundledDictionary[settingsReading] ?? []
+          for candidate in conversionDictionary[settingsReading] ?? [] where !values.contains(candidate) {
+              values.append(candidate)
+          }
+          if !values.contains(settingsReading) { values.append(settingsReading) }
+          let katakana = settingsReading.applyingTransform(.hiraganaToKatakana, reverse: false) ?? settingsReading
+          if katakana != settingsReading && !values.contains(katakana) { values.append(katakana) }
+          return Array(values.prefix(12))
+      }
+      private func refreshSettingsPanel() {
+          let raw = settingsValue + settingsReading
+          settingsLabel?.text = settingsSecure ? String(repeating: "●", count: raw.count) : raw
+          guard let bar = settingsCandidates else { return }
+          bar.arrangedSubviews.forEach { bar.removeArrangedSubview($0); $0.removeFromSuperview() }
+          if !settingsSecure {
+              for value in settingsOptions().prefix(5) {
+                  let button = UIButton(type: .system)
+                  button.setTitle(value, for: .normal)
+                  button.titleLabel?.font = .systemFont(ofSize: 13)
+                  button.setTitleColor(.white, for: .normal)
+                  button.addAction(UIAction { [weak self] _ in
+                      guard let self else { return }
+                      self.settingsValue += value
+                      self.settingsReading = ""
+                      self.refreshSettingsPanel()
+                  }, for: .touchUpInside)
+                  bar.addArrangedSubview(button)
+              }
+          }
+      }
+      private func commitSettingsReading() {
+          guard !settingsReading.isEmpty else { return }
+          settingsValue += settingsReading
+          settingsReading = ""
       }
       private func settingsTap(_ key: String) {
           switch key {
-          case "⌫": if !settingsValue.isEmpty { settingsValue.removeLast() }
-          case "空白": settingsValue += " "
-          case "貼付": settingsValue += UIPasteboard.general.string ?? ""
-          case "かな": settingsMode = 0
-          case "ABC": settingsMode = 1
-          case "123": settingsMode = 2
-          case "保存": settingsSave?(settingsValue); dismissSettingsPanel(); return
+          case "⌫":
+              if !settingsReading.isEmpty { settingsReading.removeLast() }
+              else if !settingsValue.isEmpty { settingsValue.removeLast() }
+          case "空白":
+              if !settingsReading.isEmpty {
+                  settingsValue += settingsOptions().first ?? settingsReading
+                  settingsReading = ""
+              } else { settingsValue += " " }
+          case "確定": commitSettingsReading()
+          case "貼付": commitSettingsReading(); settingsValue += UIPasteboard.general.string ?? ""
+          case "かな": commitSettingsReading(); settingsMode = 0
+          case "ABC": commitSettingsReading(); settingsMode = 1
+          case "123": commitSettingsReading(); settingsMode = 2
+          case "⇧": settingsUppercase.toggle()
+          case "小": settingsSmallKana.toggle()
+          case "゛":
+              if let last = settingsReading.last {
+                  let value = String(last)
+                  let transformed = voiced[value] ?? semiVoiced[value] ?? small[value]
+                  if let transformed { settingsReading.removeLast(); settingsReading += transformed }
+              }
+          case "保存":
+              commitSettingsReading()
+              settingsSave?(settingsValue)
+              dismissSettingsPanel()
+              return
           case "戻る": dismissSettingsPanel(); return
           case "削除": settingsDelete?(); dismissSettingsPanel(); return
-          default: settingsValue += key
+          default:
+              if settingsMode == 0 && !settingsSecure {
+                  settingsReading += (settingsSmallKana ? (small[key] ?? key) : key)
+              } else {
+                  settingsValue += settingsMode == 1 && settingsUppercase ? key.uppercased() : key
+              }
           }
-          settingsLabel?.text = settingsSecure ? String(repeating: "●", count: settingsValue.count) : settingsValue
-          renderSettingsKeys()
+          refreshSettingsPanel()
+          if ["かな","ABC","123","⇧","小"].contains(key) { renderSettingsKeys() }
       }
       private func renderSettingsKeys() {
           guard let stack = settingsKeys else { return }
@@ -579,24 +647,30 @@ final class KeyboardViewController: UIInputViewController {
           let rows: [[String]]
           switch settingsMode {
           case 1:
-              rows = [Array("1234567890").map(String.init), Array("qwertyuiop").map(String.init), Array("asdfghjkl").map(String.init), Array("zxcvbnm").map(String.init)]
+              rows = [Array("1234567890").map(String.init), Array("qwertyuiop").map(String.init),
+                      Array("asdfghjkl").map(String.init), Array("zxcvbnm").map(String.init)]
           case 2:
-              rows = [Array("1234567890").map(String.init), ["@","#","$","%","&","-","+","="], [".",",","!","?","_",":","/","*"]]
+              rows = [Array("1234567890").map(String.init), ["@","#","$","%","&","-","+","="],
+                      [".",",","!","?","_",":","/","*"]]
           default:
               rows = [["あ","い","う","え","お","か","き","く","け","こ"],
                       ["さ","し","す","せ","そ","た","ち","つ","て","と"],
                       ["な","に","ぬ","ね","の","は","ひ","ふ","へ","ほ"],
                       ["ま","み","む","め","も","や","ゆ","よ","ら","り","る","れ","ろ","わ","を","ん"]]
           }
-          for keys in rows + [["かな","ABC","123","空白","⌫","貼付","戻る","保存"]] {
+          var controls = ["かな","ABC","123"]
+          if settingsMode == 1 { controls.append(settingsUppercase ? "⇧" : "⇧") }
+          if settingsMode == 0 { controls += ["小","゛","確定"] }
+          controls += ["空白","⌫","貼付","戻る","保存"]
+          for keys in rows + [controls] {
               let row = UIStackView()
               row.axis = .horizontal
               row.spacing = 2
               row.distribution = .fillEqually
               for key in keys {
                   let button = UIButton(type: .system)
-                  button.setTitle(key, for: .normal)
-                  button.titleLabel?.font = .systemFont(ofSize: 13)
+                  button.setTitle(settingsMode == 1 && settingsUppercase && key.count == 1 && key.rangeOfCharacter(from: .letters) != nil ? key.uppercased() : key, for: .normal)
+                  button.titleLabel?.font = .systemFont(ofSize: 12)
                   button.setTitleColor(.white, for: .normal)
                   button.backgroundColor = UIColor(white: 0.32, alpha: 1)
                   button.addAction(UIAction { [weak self] _ in self?.settingsTap(key) }, for: .touchUpInside)
@@ -618,6 +692,8 @@ final class KeyboardViewController: UIInputViewController {
           settingsValue = initial
           settingsSecure = secure
           settingsMode = secure ? 1 : 0
+          settingsUppercase = false
+          settingsSmallKana = false
           settingsSave = onSave
           settingsDelete = onDelete
           let panel = UIView()
@@ -632,12 +708,16 @@ final class KeyboardViewController: UIInputViewController {
           display.backgroundColor = UIColor(white: 0.25, alpha: 1)
           display.numberOfLines = 2
           settingsLabel = display
+          let choices = UIStackView()
+          choices.axis = .horizontal
+          choices.spacing = 3
+          settingsCandidates = choices
           let keys = UIStackView()
           keys.axis = .vertical
           keys.distribution = .fillEqually
           keys.spacing = 2
           settingsKeys = keys
-          let stack = UIStackView(arrangedSubviews: [heading, display, keys])
+          let stack = UIStackView(arrangedSubviews: [heading, display, choices, keys])
           stack.axis = .vertical
           stack.spacing = 4
           stack.translatesAutoresizingMaskIntoConstraints = false
@@ -652,10 +732,11 @@ final class KeyboardViewController: UIInputViewController {
               stack.topAnchor.constraint(equalTo: panel.topAnchor, constant: 4),
               stack.bottomAnchor.constraint(equalTo: panel.bottomAnchor, constant: -4),
               heading.heightAnchor.constraint(equalToConstant: 20),
-              display.heightAnchor.constraint(equalToConstant: 32)
+              display.heightAnchor.constraint(equalToConstant: 32),
+              choices.heightAnchor.constraint(equalToConstant: 26)
           ])
           settingsPanel = panel
-          settingsLabel?.text = secure ? String(repeating: "●", count: initial.count) : initial
+          refreshSettingsPanel()
           renderSettingsKeys()
       }
       private func showCloudSettings() {
