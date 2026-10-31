@@ -7,6 +7,7 @@ final class KeyboardViewController: UIInputViewController {
       }
 
       private var mode: Mode = .japanese
+      private var englishUppercase = false
       private let keyboardStack = UIStackView()
       private let candidateLabel = UILabel()
       private var composingText = ""
@@ -229,10 +230,10 @@ final class KeyboardViewController: UIInputViewController {
 
                           case .english:
                               addRow(Array("1234567890").map(String.init))
-                              addRow(Array("QWERTYUIOP").map(String.init))
-                              addRow(Array("ASDFGHJKL").map(String.init))
-                              addRow(Array("ZXCVBNM").map(String.init))
-                              addRow(["あA", "記号", "space", "⌫", "return"])
+                              addRow(Array(englishUppercase ? "QWERTYUIOP" : "qwertyuiop").map(String.init))
+                              addRow(Array(englishUppercase ? "ASDFGHJKL" : "asdfghjkl").map(String.init))
+                              addRow(Array(englishUppercase ? "ZXCVBNM" : "zxcvbnm").map(String.init))
+                              addRow(["あA", "⇧", "space", "⌫", "return"])
 
                           case .symbols:
                               addRow(Array("1234567890").map(String.init))
@@ -330,6 +331,10 @@ final class KeyboardViewController: UIInputViewController {
                 guard let key = sender.currentTitle else { return }
 
                 switch key {
+                          case "⇧":
+                              englishUppercase.toggle()
+                              showKeyboard()
+
                           case "ABC":
                               commitComposition()
                               mode = .english
