@@ -38,28 +38,32 @@ jobs:
           grep -q "$(printf 'きょう\\t今日')" "$EXT/lexicon.tsv" || { echo "ERROR: sample dictionary entry missing"; exit 1; }
           test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")" = "jp.aikana.keyboard.v2"
           test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$EXT/Info.plist")" = "jp.aikana.keyboard.v2.extension"
+          rm -rf dist
           mkdir -p dist/Payload
-          cp -R "$APP" dist/Payload/
-          (cd dist && zip -qry AiKanaKeyboard-v2-unsigned.ipa Payload)
+          # Strip Finder metadata and resource forks before building the IPA.
+          ditto --norsrc --noextattr "$APP" dist/Payload/AiKanaKeyboard.app
+          (cd dist && zip -X -qry AiKanaKeyboard-v2-unsigned.ipa Payload)
           unzip -t dist/AiKanaKeyboard-v2-unsigned.ipa
+          # Check executable names and bundle metadata before publishing.
           python3 - <<'PY'
-          import zipfile, plistlib
+          import plistlib, zipfile
           ipa = "dist/AiKanaKeyboard-v2-unsigned.ipa"
           with zipfile.ZipFile(ipa) as z:
-              files = set(z.namelist())
+              names = set(z.namelist())
               app = "Payload/AiKanaKeyboard.app/"
               ext = app + "PlugIns/AiKanaExtension.appex/"
-              for name in (app+"Info.plist", ext+"Info.plist"):
-                  assert name in files, f"Missing {name}"
-              app_info = plistlib.loads(z.read(app+"Info.plist"))
-              ext_info = plistlib.loads(z.read(ext+"Info.plist"))
-              assert app_info["CFBundleIdentifier"] == "jp.aikana.keyboard.v2"
-              assert ext_info["CFBundleIdentifier"] == "jp.aikana.keyboard.v2.extension"
-              assert ext_info["NSExtension"]["NSExtensionPointIdentifier"] == "com.apple.keyboard-service"
-              for label, info in (("app", app_info), ("extension", ext_info)):
-                  assert info.get("CFBundleVersion"), f"{label} missing CFBundleVersion"
-                  assert info.get("CFBundleShortVersionString"), f"{label} missing CFBundleShortVersionString"
-              print("IPA structure and keyboard extension metadata validated")
+              for prefix, expected in ((app, "jp.aikana.keyboard.v2"),
+                                       (ext, "jp.aikana.keyboard.v2.extension")):
+                  info = plistlib.loads(z.read(prefix + "Info.plist"))
+                  assert info["CFBundleIdentifier"] == expected
+                  executable = info.get("CFBundleExecutable")
+                  assert executable and prefix + executable in names, (prefix, executable)
+                  assert info.get("CFBundlePackageType") in ("APPL", "XPC!"), info
+                  assert info.get("CFBundleVersion") and info.get("CFBundleShortVersionString")
+              extension = plistlib.loads(z.read(ext + "Info.plist"))
+              assert extension["NSExtension"]["NSExtensionPointIdentifier"] == "com.apple.keyboard-service"
+              assert not any("/__MACOSX/" in n or "/._" in n for n in names)
+              print("IPA package metadata and executables validated")
           PY
       - name: Upload IPA
         uses: actions/upload-artifact@v4
