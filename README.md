@@ -8,6 +8,7 @@ This repository builds an iOS host app and custom keyboard extension using Xcode
 - Offline synonym and alternative-phrase suggestions, shown with the prefix **類:**
 - Learning of selected ordinary conversion candidates
 - Japanese kana flick, English and symbol modes
+- Inline composition display at the host text cursor using iOS marked-text support; choosing a candidate replaces and commits the marked reading
 - Phrase storage, editing and clipboard controls
 - **No cloud AI candidate requests, AI settings, or API/Secret entry in the iOS keyboard**
 
