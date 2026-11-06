@@ -132,7 +132,7 @@ struct ContentView: View {
             .alert("キーボードへの反映準備ができました", isPresented: $showingSyncAlert) {
                 Button("OK", role: .cancel) { }
             } message: {
-                Text("AiKanaのキーボードを開き、「定型文」→「同期」をタップしてください。")
+                Text("クリップボードを一時的に使用しました。AiKanaのキーボードを開き、「定型文」→「同期」をタップしてください。")
             }
             .onAppear(perform: reloadPhrases)
         }
