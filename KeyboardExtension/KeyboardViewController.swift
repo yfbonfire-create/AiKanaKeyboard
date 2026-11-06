@@ -233,12 +233,13 @@ final class KeyboardViewController: UIInputViewController {
       private func setKeyboardCollapsed(_ collapsed: Bool) {
           keyboardIsCollapsed = collapsed
           keyboardStack.isHidden = collapsed
-          candidateShelfHeight?.constant = collapsed ? 350 : 116
-          keyboardHeight?.constant = collapsed ? 354 : 370
+          candidateShelfHeight?.constant = collapsed ? 345 : 116
+          keyboardHeight?.constant = 370
           view.layoutIfNeeded()
       }
 
       private func showKeyboard() {
+                keyboardStack.distribution = .fillEqually
                 keyboardStack.arrangedSubviews.forEach {
                               keyboardStack.removeArrangedSubview($0)
                               $0.removeFromSuperview()
@@ -659,13 +660,64 @@ final class KeyboardViewController: UIInputViewController {
       }
 
       private func showPhrases() {
-                keyboardStack.arrangedSubviews.forEach {
-                              keyboardStack.removeArrangedSubview($0)
-                              $0.removeFromSuperview()
-                }
+          keyboardStack.arrangedSubviews.forEach {
+              keyboardStack.removeArrangedSubview($0)
+              $0.removeFromSuperview()
+          }
+          keyboardStack.distribution = .fill
+          let actions = UIStackView()
+          actions.axis = .horizontal
+          actions.distribution = .fillEqually
+          actions.spacing = 3
+          for label in ["戻る", "同期", "クリップボード", "＋登録"] {
+              let button = UIButton(type: .system)
+              button.setTitle(label, for: .normal)
+              button.setTitleColor(.white, for: .normal)
+              button.backgroundColor = UIColor(white: 0.23, alpha: 1)
+              button.titleLabel?.font = .systemFont(ofSize: 12)
+              button.addTarget(self, action: #selector(keyPressed(_:)), for: .touchUpInside)
+              actions.addArrangedSubview(button)
+          }
+          actions.heightAnchor.constraint(equalToConstant: 38).isActive = true
+          keyboardStack.addArrangedSubview(actions)
 
-                addRow(["戻る", "同期", "クリップボード", "＋登録"])
-                for phrase in phrases { addRow([phrase]) }
+          let scroll = UIScrollView()
+          scroll.showsVerticalScrollIndicator = true
+          let grid = UIStackView()
+          grid.axis = .vertical
+          grid.spacing = 4
+          grid.translatesAutoresizingMaskIntoConstraints = false
+          scroll.addSubview(grid)
+          NSLayoutConstraint.activate([
+              grid.leadingAnchor.constraint(equalTo: scroll.contentLayoutGuide.leadingAnchor),
+              grid.trailingAnchor.constraint(equalTo: scroll.contentLayoutGuide.trailingAnchor),
+              grid.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor),
+              grid.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor),
+              grid.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor)
+          ])
+          for offset in stride(from: 0, to: phrases.count, by: 2) {
+              let row = UIStackView()
+              row.axis = .horizontal
+              row.spacing = 4
+              row.distribution = .fillEqually
+              for index in offset..<min(offset + 2, phrases.count) {
+                  let button = UIButton(type: .system)
+                  button.setTitle(phrases[index], for: .normal)
+                  button.titleLabel?.font = .systemFont(ofSize: 13)
+                  button.titleLabel?.lineBreakMode = .byTruncatingTail
+                  button.setTitleColor(.white, for: .normal)
+                  button.backgroundColor = UIColor(white: 0.23, alpha: 1)
+                  button.layer.cornerRadius = 7
+                  button.addTarget(self, action: #selector(keyPressed(_:)), for: .touchUpInside)
+                  button.addGestureRecognizer(UILongPressGestureRecognizer(
+                      target: self, action: #selector(editPhrase(_:))))
+                  row.addArrangedSubview(button)
+              }
+              if offset + 1 >= phrases.count { row.addArrangedSubview(UIView()) }
+              row.heightAnchor.constraint(equalToConstant: 44).isActive = true
+              grid.addArrangedSubview(row)
+          }
+          keyboardStack.addArrangedSubview(scroll)
       }
 
 
