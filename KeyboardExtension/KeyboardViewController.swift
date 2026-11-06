@@ -894,8 +894,15 @@ final class KeyboardViewController: UIInputViewController {
       }
       private let sharedPhraseSuite = "group.jp.aikana.keyboard.shared"
 
+      private func sharedPhraseDefaults() -> UserDefaults? {
+          guard FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: sharedPhraseSuite) != nil else {
+              return nil
+          }
+          return UserDefaults(suiteName: sharedPhraseSuite)
+      }
+
       private func loadPhrases() {
-          if let shared = UserDefaults(suiteName: sharedPhraseSuite),
+          if let shared = sharedPhraseDefaults(),
              let stored = shared.stringArray(forKey: phraseKey) {
               phrases = stored
               return
@@ -903,17 +910,17 @@ final class KeyboardViewController: UIInputViewController {
           // Migrate phrases saved by earlier builds into the shared App Group.
           let legacy = UserDefaults.standard.stringArray(forKey: phraseKey) ?? defaultPhrases
           phrases = legacy
-          UserDefaults(suiteName: sharedPhraseSuite)?.set(legacy, forKey: phraseKey)
+          sharedPhraseDefaults()?.set(legacy, forKey: phraseKey)
       }
 
       override func viewWillAppear(_ animated: Bool) {
           super.viewWillAppear(animated)
+          // Reload after returning from the host app's phrase manager.
           loadPhrases()
-          showPhrases()
       }
 
       private func savePhrases() {
-          UserDefaults(suiteName: sharedPhraseSuite)?.set(phrases, forKey: phraseKey)
+          sharedPhraseDefaults()?.set(phrases, forKey: phraseKey)
           // Keep a local copy for backward compatibility with older keyboard builds.
           UserDefaults.standard.set(phrases, forKey: phraseKey)
           showPhrases()
