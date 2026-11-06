@@ -44,13 +44,13 @@ final class AiKanaCandidateShelf: UIView {
         for index in 0..<3 {
             let horizontal = UIStackView()
             horizontal.axis = .horizontal
-            horizontal.spacing = 4
+            horizontal.spacing = 2
             let label = UILabel()
             label.text = index == 0 ? "類語" : (index == 1 ? "言換" : "変換")
             label.font = .systemFont(ofSize: 11, weight: .medium)
             label.textColor = UIColor(red: 0.55, green: 0.76, blue: 1, alpha: 1)
             label.textAlignment = .center
-            label.widthAnchor.constraint(equalToConstant: 34).isActive = true
+            label.widthAnchor.constraint(equalToConstant: 30).isActive = true
             horizontal.addArrangedSubview(label)
             let scroll = rows[index]
             scroll.showsHorizontalScrollIndicator = false
@@ -58,7 +58,7 @@ final class AiKanaCandidateShelf: UIView {
             let stack = lanes[index]
             stack.axis = .horizontal
             stack.alignment = .fill
-            stack.spacing = 4
+            stack.spacing = 2
             stack.translatesAutoresizingMaskIntoConstraints = false
             scroll.addSubview(stack)
             NSLayoutConstraint.activate([
@@ -140,11 +140,11 @@ final class AiKanaCandidateShelf: UIView {
         let button = UIButton(type: .system)
         button.setTitle(value, for: .normal)
         button.setTitleColor(.white, for: .normal)
-        button.titleLabel?.font = .systemFont(ofSize: 13)
+        button.titleLabel?.font = .systemFont(ofSize: 12)
         button.titleLabel?.lineBreakMode = .byTruncatingTail
         button.backgroundColor = value == selected ? .systemBlue : compactColor
         button.layer.cornerRadius = 6
-        button.contentEdgeInsets = UIEdgeInsets(top: 3, left: 9, bottom: 3, right: 9)
+        button.contentEdgeInsets = UIEdgeInsets(top: 3, left: 6, bottom: 3, right: 6)
         button.heightAnchor.constraint(equalToConstant: 27).isActive = true
         button.addAction(UIAction { [weak self] _ in self?.onSelect?(value) }, for: .touchUpInside)
         button.accessibilityLabel = value
@@ -156,17 +156,24 @@ final class AiKanaCandidateShelf: UIView {
             expandedStack.removeArrangedSubview($0)
             $0.removeFromSuperview()
         }
-        let values = fullNormal + fullSynonyms.filter { !fullNormal.contains($0) }
-        // Two candidates per row: height is scrollable, not limited by screen size.
-        for offset in stride(from: 0, to: values.count, by: 2) {
+        let normalSet = Set(fullNormal)
+        let values = fullNormal + fullSynonyms.filter { !normalSet.contains($0) }
+        // Short-word readings can show three columns; longer phrases keep two
+        // wide columns so users can still recognize what they are selecting.
+        let shortCount = values.filter { $0.count <= 6 }.count
+        let columns = bounds.width >= 340 && shortCount * 5 >= values.count * 4 ? 3 : 2
+        for offset in stride(from: 0, to: values.count, by: columns) {
             let row = UIStackView()
             row.axis = .horizontal
             row.distribution = .fillEqually
-            row.spacing = 4
-            for index in offset..<min(offset + 2, values.count) {
+            row.spacing = 3
+            for index in offset..<min(offset + columns, values.count) {
                 row.addArrangedSubview(makeChip(values[index]))
             }
-            if offset + 1 >= values.count { row.addArrangedSubview(UIView()) }
+            let filled = min(columns, values.count - offset)
+            if filled < columns {
+                for _ in filled..<columns { row.addArrangedSubview(UIView()) }
+            }
             expandedStack.addArrangedSubview(row)
         }
     }
