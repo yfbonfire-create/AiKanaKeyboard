@@ -4,7 +4,7 @@ This repository builds an iOS host app and custom keyboard extension using Xcode
 
 ## Current direction
 
-- Offline kana-to-kanji conversion using the bundled lexicon and a small built-in dictionary
+- Offline kana-to-kanji conversion using an extracted **Mozc OSS dictionary** at build time (up to 100,000 readings / three candidates each), plus built-in fallback words
 - Offline synonym and alternative-phrase suggestions, shown with the prefix **類:**
 - Learning of selected ordinary conversion candidates
 - Japanese kana flick, English and symbol modes
@@ -13,7 +13,7 @@ This repository builds an iOS host app and custom keyboard extension using Xcode
 
 ## Important accuracy limitation
 
-The current offline dictionary is a **small prototype dictionary**, **not Google Japanese Input** and **not a bundled Mozc engine**. Google's open-source Mozc project originated from Google Japanese Input, but has its own dictionary and build system. iOS integration and all applicable third-party dictionary license notices must be evaluated before any Mozc-based conversion engine can be shipped.
+**Mozc's open-source dictionary data is imported** at build time into the iOS extension, but **the native Mozc C++ conversion engine is NOT linked**. The app currently uses an exact-reading dictionary lookup rather than Mozc's full segmentation, ranking and predictive conversion. Mozc has a different OSS dictionary from proprietary Google Japanese Input. The upstream Mozc license and dictionary notices are packaged into the extension as `mozc-dictionary-notices.txt`. The importer runs in `scripts/import_mozc_dictionary.py` and requires GitHub Actions network access to fetch upstream Mozc source.
 
 ## Build
 
@@ -29,3 +29,7 @@ Do not change the established bundle identifiers without checking available Appl
 Conversion and synonym suggestions in the iOS keyboard are local. The Cloudflare backend, if still deployed separately, is **not called** by this keyboard version. Removing files from this repository does not delete an independently deployed Cloudflare Worker.
 
 This is an evolving prototype; successful GitHub compilation is not proof of correct operation on an iPhone.
+
+## Mozc dictionary integration
+
+During the unsigned-IPA workflow, a sparse checkout of the official [Mozc project](https://github.com/google/mozc) is used to import `src/data/dictionary_oss/dictionary00.txt` through `dictionary09.txt` into `KeyboardExtension/lexicon.tsv`. The importer selects a bounded set of low-cost entries to limit the keyboard extension's memory use and keeps the original sample dictionary readings for tests. Dictionary and third-party attribution is bundled. **This does not yet enable sentence conversion, context-aware segmentation, or native Mozc C++ conversion.**
