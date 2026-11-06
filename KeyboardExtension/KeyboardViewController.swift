@@ -90,8 +90,7 @@ final class KeyboardViewController: UIInputViewController {
           "ひつよう": ["必要"],
           "じゅうよう": ["重要"]
       ]
-      // Local paraphrases share the ordinary candidate row.
-      // Cloud candidates will be supplied here only after explicit network consent.
+      // Offline synonym suggestions are displayed alongside Japanese conversions.
       private let paraphraseDictionary: [String: [String]] = [
           "すごい": ["素晴らしい", "見事", "驚異的"],
           "ありがとう": ["感謝します", "ありがとうございます"],
@@ -104,8 +103,6 @@ final class KeyboardViewController: UIInputViewController {
           "かくにん": ["チェック", "点検"],
           "へんこう": ["修正", "切り替え"]
       ]
-      private var remoteCandidates: [String] = []
-      private var remoteCandidatesReading = ""
       private let compositionBar = UIStackView()
       private let candidateScroll = UIScrollView()
       private let compositionLabel = UILabel()
@@ -121,12 +118,6 @@ final class KeyboardViewController: UIInputViewController {
           "ら": ["ら", "り", "る", "れ", "ろ"],
           "わ": ["わ", "を", "ん", "ー", "〜"]
       ]
-      private let cloudConsentKey = "AiKana.cloudConsent.v1"
-      private var cloudConsent = false
-      private var temporaryTestToken: String?
-      private let cloudClient = AiKanaCloudCandidates()
-      private let cloudEndpoint = URL(string: "https://aikana-ai.yfbonfire-068.workers.dev/candidates")
-      private var pendingCloudRequest: DispatchWorkItem?
       private let phraseKey = "AiKana.savedPhrases.v1"
       private var phrases: [String] = []
       private let defaultPhrases = ["お世話になっております。", "よろしくお願いいたします。", "後ほどご連絡いたします。"]
@@ -189,7 +180,6 @@ final class KeyboardViewController: UIInputViewController {
                     candidateLabel.heightAnchor.constraint(equalToConstant: 32)
                 ])
                 phrases = UserDefaults.standard.stringArray(forKey: phraseKey) ?? defaultPhrases
-                cloudConsent = UserDefaults.standard.bool(forKey: cloudConsentKey)
                 learnedCounts = UserDefaults.standard.dictionary(forKey: learningKey) as? [String: [String: Int]] ?? [:]
                 candidateScroll.showsHorizontalScrollIndicator = false
                 candidateScroll.translatesAutoresizingMaskIntoConstraints = false
@@ -376,9 +366,6 @@ final class KeyboardViewController: UIInputViewController {
                           case "＋登録":
                               promptPhrase(nil)
 
-                          case "AI設定":
-                              showCloudSettings()
-
                           case "クリップボード":
                               if let copied = UIPasteboard.general.string, !copied.isEmpty {
                                   textDocumentProxy.insertText(copied)
@@ -400,46 +387,10 @@ final class KeyboardViewController: UIInputViewController {
       }
 
 
-      // Future cloud responses must match the current reading to avoid stale suggestions.
-      // No network requests or typed text transmission are performed in this version.
-      private func applyRemoteCandidates(_ suggestions: [String], for reading: String) {
-          guard reading == composingText else { return }
-          remoteCandidatesReading = reading
-          remoteCandidates = Array(suggestions.filter { !$0.isEmpty && $0.count <= 80 }.prefix(8))
-          refreshCandidates()
-      }
-
       private func appendKana(_ value: String) {
           composingText += value
-          remoteCandidates = []
-          remoteCandidatesReading = ""
           candidateIndex = 0
           refreshCandidates()
-          scheduleCloudCandidates()
-      }
-
-      private func scheduleCloudCandidates() {
-          pendingCloudRequest?.cancel()
-          guard cloudConsent, hasFullAccess,
-                temporaryTestToken != nil,
-                !composingText.isEmpty else { return }
-          let reading = composingText
-          let token = temporaryTestToken
-          let work = DispatchWorkItem { [weak self] in
-              guard let self, self.composingText == reading else { return }
-              self.cloudClient.fetch(reading: reading, endpoint: self.cloudEndpoint,
-                                     consent: self.cloudConsent && self.hasFullAccess,
-                                     testToken: token) { [weak self] result in
-                  DispatchQueue.main.async {
-                      guard let self, self.composingText == reading, self.cloudConsent else { return }
-                      if case .success(let candidates) = result {
-                          self.applyRemoteCandidates(candidates, for: reading)
-                      }
-                  }
-              }
-          }
-          pendingCloudRequest = work
-          DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: work)
       }
 
       private func candidates() -> [String] {
@@ -451,11 +402,6 @@ final class KeyboardViewController: UIInputViewController {
           // Always preserve the original reading as a safe fallback.
           for suggestion in paraphraseDictionary[composingText] ?? [] where !values.contains(suggestion) {
               values.append(suggestion)
-          }
-          if remoteCandidatesReading == composingText {
-              for suggestion in remoteCandidates where !values.contains(suggestion) {
-                  values.append(suggestion)
-              }
           }
           if !values.contains(composingText) { values.append(composingText) }
           // Add katakana as an alternative for readings, including unknown words.
@@ -542,7 +488,7 @@ final class KeyboardViewController: UIInputViewController {
                               $0.removeFromSuperview()
                 }
 
-                addRow(["戻る", "クリップボード", "＋登録", "AI設定"])
+                addRow(["戻る", "クリップボード", "＋登録"])
                 for phrase in phrases { addRow([phrase]) }
       }
 
@@ -550,7 +496,6 @@ final class KeyboardViewController: UIInputViewController {
       private var settingsPanel: UIView?
       private var settingsValue = ""
       private var settingsReading = ""
-      private var settingsSecure = false
       private var settingsUppercase = false
       private var settingsSmallKana = false
       private var settingsLabel: UILabel?
@@ -582,11 +527,10 @@ final class KeyboardViewController: UIInputViewController {
       }
       private func refreshSettingsPanel() {
           let raw = settingsValue + settingsReading
-          settingsLabel?.text = settingsSecure ? String(repeating: "●", count: raw.count) : raw
+          settingsLabel?.text = raw
           guard let bar = settingsCandidates else { return }
           bar.arrangedSubviews.forEach { bar.removeArrangedSubview($0); $0.removeFromSuperview() }
-          if !settingsSecure {
-              for value in settingsOptions().prefix(5) {
+          for value in settingsOptions().prefix(5) {
                   let button = UIButton(type: .system)
                   button.setTitle(value, for: .normal)
                   button.titleLabel?.font = .systemFont(ofSize: 13)
@@ -599,7 +543,6 @@ final class KeyboardViewController: UIInputViewController {
                   }, for: .touchUpInside)
                   bar.addArrangedSubview(button)
               }
-          }
       }
       private func commitSettingsReading() {
           guard !settingsReading.isEmpty else { return }
@@ -637,7 +580,7 @@ final class KeyboardViewController: UIInputViewController {
           case "戻る": dismissSettingsPanel(); return
           case "削除": settingsDelete?(); dismissSettingsPanel(); return
           default:
-              if settingsMode == 0 && !settingsSecure {
+              if settingsMode == 0 {
                   settingsReading += (settingsSmallKana ? (small[key] ?? key) : key)
               } else {
                   settingsValue += settingsMode == 1 && settingsUppercase ? key.uppercased() : key
@@ -690,13 +633,12 @@ final class KeyboardViewController: UIInputViewController {
               stack.addArrangedSubview(button)
           }
       }
-      private func openSettingsPanel(title: String, initial: String, secure: Bool = false,
+      private func openSettingsPanel(title: String, initial: String,
                                      onSave: @escaping (String) -> Void,
                                      onDelete: (() -> Void)? = nil) {
           dismissSettingsPanel()
           settingsValue = initial
-          settingsSecure = secure
-          settingsMode = secure ? 1 : 0
+          settingsMode = 0
           settingsUppercase = false
           settingsSmallKana = false
           settingsSave = onSave
@@ -744,18 +686,6 @@ final class KeyboardViewController: UIInputViewController {
           refreshSettingsPanel()
           renderSettingsKeys()
       }
-      private func showCloudSettings() {
-          openSettingsPanel(title: "AI Secret（空欄でオフ）", initial: temporaryTestToken ?? "", secure: true,
-                            onSave: { [weak self] value in
-              guard let self else { return }
-              let token = value.trimmingCharacters(in: .whitespacesAndNewlines)
-              self.cloudConsent = !token.isEmpty && self.hasFullAccess
-              self.temporaryTestToken = self.cloudConsent ? token : nil
-              UserDefaults.standard.set(self.cloudConsent, forKey: self.cloudConsentKey)
-              self.scheduleCloudCandidates()
-          })
-      }
-
       private func savePhrases() {
           UserDefaults.standard.set(phrases, forKey: phraseKey)
           showPhrases()
