@@ -50,3 +50,16 @@ The host app now includes a phrase list screen. Tap **Edit** to reorder with dra
 To keep this compatible with free Apple ID sideloading, the host app and keyboard extension do not rely on the restricted App Groups entitlement. After changing the list, tap **キーボードへ反映** in the host app. Then open the AiKana keyboard, open **定型文**, and tap **同期**. The phrase list is transferred as a JSON payload through the system pasteboard after the user's explicit action. The extension stores its own local copy and keeps the saved order.
 
 This is a manual sync step; changes made in the host app do not appear in the keyboard until **同期** is tapped.
+
+## AiKanaKeyboard 2.5.0 (candidate-focused preview)
+
+- Local Japanese kana-to-kanji suggestions remain backed by Mozc OSS dictionary **data** (not the native Mozc C++ engine).
+- A new curated offline synonym lexicon extends the number of relevant rephrasing suggestions; unknown input does not receive invented suggestions.
+- Conversion suggestions are cached for the active reading to avoid recalculating multi-word segmentation during every rendering pass.
+- The normal keyboard displays two horizontally scrolling synonym/rephrasing lanes and a third horizontally scrolling conversion lane.
+- Swipe down or tap the candidate panel handle to fold the keys and browse a vertically scrolling, dense candidate list. Short candidates can display in three columns; longer phrases in two columns. Tap the keyboard button to reopen.
+- The host app manages saved phrases in two columns with reorder/delete; sync to the keyboard explicitly using clipboard export and **定型文 → 同期** (free Apple ID sideloading does not grant App Groups by default).
+- The settings gear supports clipboard paste on upward flick, date/time formats on left flick, and a utility menu on tap.
+- Version 2.5.0 Build 10 is unsigned and must be installed with the keyboard extension retained in Sideloadly.
+
+Important: compilation on GitHub Actions and the iPhone installation/reliability check are separate steps. The native Mozc engine has **not** been integrated and iOS keyboard performance should be tested on device before considering it production-ready.
