@@ -92,16 +92,59 @@ final class KeyboardViewController: UIInputViewController {
       ]
       // Offline synonym suggestions are displayed alongside Japanese conversions.
       private let paraphraseDictionary: [String: [String]] = [
-          "すごい": ["素晴らしい", "見事", "驚異的"],
-          "ありがとう": ["感謝します", "ありがとうございます"],
+          "すごい": ["素晴らしい", "見事", "卓越した", "驚異的"],
+          "凄い": ["素晴らしい", "見事", "驚異的"],
+          "素晴らしい": ["見事", "優秀", "卓越した"],
+          "ありがとう": ["感謝します", "ありがとうございます", "助かります"],
+          "感謝": ["お礼", "謝意", "ありがたい気持ち"],
           "よろしく": ["よろしくお願いします", "どうぞよろしく"],
-          "だいじょうぶ": ["問題ありません", "差し支えありません"],
-          "たのしい": ["愉快", "面白い"],
-          "うれしい": ["喜ばしい", "幸せ"],
-          "ひつよう": ["不可欠", "必要不可欠"],
-          "じゅうよう": ["大切", "肝心"],
-          "かくにん": ["チェック", "点検"],
-          "へんこう": ["修正", "切り替え"]
+          "だいじょうぶ": ["問題ありません", "差し支えありません", "支障ありません"],
+          "大丈夫": ["問題ありません", "差し支えありません", "平気"],
+          "たのしい": ["愉快", "面白い", "わくわくする"],
+          "楽しい": ["愉快", "面白い", "心躍る"],
+          "うれしい": ["喜ばしい", "幸せ", "ありがたい"],
+          "嬉しい": ["喜ばしい", "幸せ", "ありがたい"],
+          "ひつよう": ["不可欠", "必須", "欠かせない"],
+          "必要": ["不可欠", "必須", "欠かせない"],
+          "じゅうよう": ["大切", "肝心", "不可欠"],
+          "重要": ["大切", "肝心", "重大"],
+          "かくにん": ["チェック", "点検", "照合"],
+          "確認": ["チェック", "点検", "照合"],
+          "へんこう": ["修正", "切り替え", "変更する"],
+          "変更": ["修正", "切り替え", "改定"],
+          "はやい": ["迅速", "素早い", "スピーディー"],
+          "早い": ["迅速", "素早い", "スピーディー"],
+          "おそい": ["ゆっくり", "遅延", "時間がかかる"],
+          "べんり": ["使いやすい", "実用的", "手軽"],
+          "便利": ["使いやすい", "実用的", "手軽"],
+          "あんぜん": ["安心", "危険が少ない", "堅実"],
+          "安全": ["安心", "危険が少ない", "堅実"],
+          "もんだい": ["課題", "難点", "懸念"],
+          "問題": ["課題", "難点", "懸念"],
+          "かいけつ": ["解消", "対処", "改善"],
+          "解決": ["解消", "対処", "改善"],
+          "せつめい": ["解説", "案内", "紹介"],
+          "説明": ["解説", "案内", "紹介"],
+          "ほうほう": ["手段", "やり方", "手法"],
+          "方法": ["手段", "やり方", "手法"],
+          "はじめる": ["開始する", "着手する", "取りかかる"],
+          "おわる": ["終了する", "完了する", "締めくくる"],
+          "きれい": ["美しい", "清潔", "整った"],
+          "おおきい": ["巨大", "大規模", "広大"],
+          "ちいさい": ["小型", "コンパクト", "わずか"],
+          "かんたん": ["容易", "手軽", "シンプル"],
+          "簡単": ["容易", "手軽", "シンプル"],
+          "むずかしい": ["困難", "複雑", "難解"],
+          "難しい": ["困難", "複雑", "難解"],
+          "おねがい": ["依頼", "要望", "お願い申し上げます"],
+          "れんらく": ["通知", "お知らせ", "ご案内"],
+          "連絡": ["通知", "お知らせ", "ご案内"],
+          "しごと": ["業務", "作業", "職務"],
+          "仕事": ["業務", "作業", "職務"],
+          "かいぎ": ["打ち合わせ", "会合", "ミーティング"],
+          "会議": ["打ち合わせ", "会合", "ミーティング"],
+          "よてい": ["計画", "スケジュール", "見込み"],
+          "予定": ["計画", "スケジュール", "見込み"]
       ]
       private let compositionBar = UIStackView()
       private let candidateScroll = UIScrollView()
@@ -393,37 +436,46 @@ final class KeyboardViewController: UIInputViewController {
           refreshCandidates()
       }
 
-      private func candidates() -> [String] {
-          guard !composingText.isEmpty else { return [] }
-          var values = bundledDictionary[composingText] ?? []
-          for candidate in conversionDictionary[composingText] ?? [] where !values.contains(candidate) {
-              values.append(candidate)
+      // Exact-match conversion and offline synonyms share a candidate bar.
+      private func normalCandidates(for reading: String) -> [String] {
+          guard !reading.isEmpty else { return [] }
+          var values = bundledDictionary[reading] ?? []
+          for word in conversionDictionary[reading] ?? [] where !values.contains(word) {
+              values.append(word)
           }
-          // Always preserve the original reading as a safe fallback.
-          for suggestion in paraphraseDictionary[composingText] ?? [] where !values.contains(suggestion) {
-              values.append(suggestion)
+          if !values.contains(reading) { values.append(reading) }
+          let katakana = reading.applyingTransform(.hiraganaToKatakana, reverse: false) ?? reading
+          if katakana != reading && !values.contains(katakana) { values.append(katakana) }
+          for completion in (completionIndex[reading] ?? []).prefix(3) {
+              if let word = (bundledDictionary[completion] ?? conversionDictionary[completion])?.first,
+                 !values.contains(word) { values.append(word) }
           }
-          if !values.contains(composingText) { values.append(composingText) }
-          // Add katakana as an alternative for readings, including unknown words.
-          let katakana = composingText.applyingTransform(.hiraganaToKatakana, reverse: false) ?? composingText
-          if katakana != composingText && !values.contains(katakana) {
-              values.append(katakana)
-          }
-          // Prefix completion is a prediction, not a replacement for full conversion.
-          // Limit to a few matches so candidates remain responsive.
-          let completions = (completionIndex[composingText] ?? []).prefix(3)
-          for reading in completions {
-              if let first = (bundledDictionary[reading] ?? conversionDictionary[reading])?.first, !values.contains(first) {
-                  values.append(first)
+          return values
+      }
+
+      private func synonymCandidates(for reading: String, normal: [String]) -> [String] {
+          var values: [String] = []
+          for source in [reading] + normal {
+              for word in paraphraseDictionary[source] ?? []
+                  where !normal.contains(word) && !values.contains(word) {
+                  values.append(word)
               }
           }
+          return Array(values.prefix(12))
+      }
+
+      private func candidates() -> [String] {
+          guard !composingText.isEmpty else { return [] }
+          let normal = normalCandidates(for: composingText)
+          let synonyms = synonymCandidates(for: composingText, normal: normal)
           let scores = learnedCounts[composingText] ?? [:]
-          let positions = Dictionary(uniqueKeysWithValues: values.enumerated().map { ($0.element, $0.offset) })
-          return values.sorted {
+          let positions = Dictionary(uniqueKeysWithValues: normal.enumerated().map { ($0.element, $0.offset) })
+          let sorted = normal.sorted {
               let a = scores[$0] ?? 0
               let b = scores[$1] ?? 0
               return a == b ? (positions[$0] ?? 0) < (positions[$1] ?? 0) : a > b
           }
+          return sorted + synonyms
       }
 
       private func refreshCandidates() {
@@ -435,7 +487,9 @@ final class KeyboardViewController: UIInputViewController {
           let options = candidates()
           for (index, candidate) in options.enumerated() {
               let button = UIButton(type: .system)
-              button.setTitle(candidate, for: .normal)
+              let normal = normalCandidates(for: composingText)
+              let isSynonym = !normal.contains(candidate)
+              button.setTitle(isSynonym ? "類: " + candidate : candidate, for: .normal)
               button.setTitleColor(.white, for: .normal)
               button.titleLabel?.font = .systemFont(ofSize: 15)
               button.backgroundColor = index == candidateIndex ? .systemBlue : .darkGray
