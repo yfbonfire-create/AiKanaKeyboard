@@ -22,7 +22,6 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: jp.aikana.keyboard
         INFOPLIST_KEY_CFBundleDisplayName: AiKana
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        CODE_SIGN_ENTITLEMENTS: App/AiKanaKeyboard.entitlements
     dependencies:
       - target: AiKanaExtension
         embed: true
@@ -34,7 +33,6 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: jp.aikana.keyboard.extension
         INFOPLIST_KEY_CFBundleDisplayName: AiKana
-        CODE_SIGN_ENTITLEMENTS: KeyboardExtension/AiKanaKeyboard.entitlements
     info:
       path: KeyboardExtension/Info.plist
       properties:
