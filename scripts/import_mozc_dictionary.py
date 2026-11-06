@@ -14,7 +14,7 @@ ROOT = MOZC / "src" / "data" / "dictionary_oss"
 OUTPUT = Path("KeyboardExtension/lexicon.tsv")
 NOTICE = Path("KeyboardExtension/mozc-dictionary-notices.txt")
 MAX_KEYS = 100_000
-MAX_CANDIDATES = 3
+MAX_CANDIDATES = 6
 
 
 def main() -> None:
