@@ -540,9 +540,9 @@ final class KeyboardViewController: UIInputViewController {
           }
           guard !composingText.isEmpty else { return }
           let options = candidates()
+          let normal = Set(normalCandidates(for: composingText))
           for (index, candidate) in options.enumerated() {
               let button = UIButton(type: .system)
-              let normal = normalCandidates(for: composingText)
               let isSynonym = !normal.contains(candidate)
               button.setTitle(isSynonym ? "類: " + candidate : candidate, for: .normal)
               button.setTitleColor(.white, for: .normal)
