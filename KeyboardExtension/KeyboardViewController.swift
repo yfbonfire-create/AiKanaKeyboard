@@ -302,9 +302,13 @@ final class KeyboardViewController: UIInputViewController {
                                                 for: .touchUpInside
                               )
                               if mode == .japanese && (kana[key] != nil || key == "、。") {
-                                  let pan = UIPanGestureRecognizer(target: self, action: #selector(kanaFlick(_:)))
-                                  pan.cancelsTouchesInView = true
-                                  button.addGestureRecognizer(pan)
+                                  // A zero-delay press shows the four directions immediately,
+                                  // unlike UIPanGestureRecognizer, which waits for movement.
+                                  let flick = UILongPressGestureRecognizer(target: self, action: #selector(kanaFlick(_:)))
+                                  flick.minimumPressDuration = 0
+                                  flick.allowableMovement = 1000
+                                  flick.cancelsTouchesInView = true
+                                  button.addGestureRecognizer(flick)
                               }
                               if phrases.contains(key) {
                                   let hold = UILongPressGestureRecognizer(target: self, action: #selector(editPhrase(_:)))
@@ -319,6 +323,7 @@ final class KeyboardViewController: UIInputViewController {
 
       private var flickPreview: UIView?
       private var flickPreviewLabels: [UILabel] = []
+      private var flickStartPoint: CGPoint = .zero
 
       // Draw a compact five-choice overlay in the same coordinate system as
       // the keyboard. The popup never intercepts the original pan gesture.
@@ -394,32 +399,38 @@ final class KeyboardViewController: UIInputViewController {
           flickPreviewLabels = []
       }
 
-      @objc private func kanaFlick(_ gesture: UIPanGestureRecognizer) {
+      @objc private func kanaFlick(_ gesture: UILongPressGestureRecognizer) {
           guard let button = gesture.view as? UIButton,
                 let key = button.currentTitle,
                 let options = key == "、。" ? KanaKeyBehavior.punctuationFlick : kana[key] else {
               hideFlickPreview()
               return
           }
-          let translation = gesture.translation(in: button)
-          let index: Int
-          if hypot(translation.x, translation.y) < flickThreshold {
-              index = 0
-          } else if abs(translation.x) > abs(translation.y) {
-              index = translation.x < 0 ? 1 : 3
-          } else {
-              index = translation.y < 0 ? 2 : 4
+          if gesture.state == .began {
+              flickStartPoint = gesture.location(in: button)
+              // Display all four choices even before the finger starts moving.
+              showFlickPreview(for: button, options: options, selected: 0)
+              return
           }
+
+          let point = gesture.location(in: button)
+          let delta = CGPoint(x: point.x - flickStartPoint.x, y: point.y - flickStartPoint.y)
+          let index: Int
+          if hypot(delta.x, delta.y) < flickThreshold {
+              index = 0
+          } else if abs(delta.x) > abs(delta.y) {
+              index = delta.x < 0 ? 1 : 3
+          } else {
+              index = delta.y < 0 ? 2 : 4
+          }
+
           switch gesture.state {
-          case .began, .changed:
+          case .changed:
               showFlickPreview(for: button, options: options, selected: index)
           case .ended:
               hideFlickPreview()
-              // The pan recognizer cancels the button's touchUpInside for a real flick.
-              if index != 0 {
-                  if key == "、。" { insertPunctuation(options[index]) }
-                  else { appendKana(options[index]) }
-              }
+              if key == "、。" { insertPunctuation(options[index]) }
+              else { appendKana(options[index]) }
           case .cancelled, .failed:
               hideFlickPreview()
           default: break
