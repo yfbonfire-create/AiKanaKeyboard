@@ -86,32 +86,57 @@ struct ContentView: View {
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
-                    List {
-                        ForEach(phrases.indices, id: \.self) { index in
-                            HStack(spacing: 12) {
-                                Text(String(format: "%02d", index + 1))
-                                    .font(.caption.monospacedDigit())
-                                    .foregroundColor(.secondary)
-                                    .frame(width: 26, alignment: .trailing)
-                                Text(phrases[index])
-                                    .font(.body)
-                                    .fixedSize(horizontal: false, vertical: true)
-                                Spacer(minLength: 4)
+                    ScrollView {
+                        LazyVGrid(columns: [
+                            GridItem(.flexible(), spacing: 8),
+                            GridItem(.flexible(), spacing: 8)
+                        ], spacing: 8) {
+                            ForEach(phrases.indices, id: \.self) { index in
+                                VStack(alignment: .leading, spacing: 8) {
+                                    Text(phrases[index])
+                                        .font(.subheadline)
+                                        .frame(maxWidth: .infinity, minHeight: 48, alignment: .topLeading)
+                                        .lineLimit(3)
+                                    HStack(spacing: 12) {
+                                        Text(String(index + 1))
+                                            .font(.caption.monospacedDigit())
+                                            .foregroundColor(.secondary)
+                                        Spacer(minLength: 0)
+                                        Button {
+                                            movePhrase(at: index, by: -1)
+                                        } label: {
+                                            Image(systemName: "arrow.up")
+                                        }
+                                        .disabled(index == 0)
+                                        Button {
+                                            movePhrase(at: index, by: 1)
+                                        } label: {
+                                            Image(systemName: "arrow.down")
+                                        }
+                                        .disabled(index == phrases.count - 1)
+                                        Button(role: .destructive) {
+                                            phrases.remove(at: index)
+                                            persist()
+                                        } label: {
+                                            Image(systemName: "trash")
+                                        }
+                                    }
+                                    .font(.caption)
+                                    .buttonStyle(.borderless)
+                                }
+                                .padding(10)
+                                .background(Color(uiColor: .secondarySystemGroupedBackground))
+                                .cornerRadius(10)
                             }
-                            .padding(.vertical, 5)
                         }
-                        .onMove(perform: movePhrases)
-                        .onDelete(perform: deletePhrases)
+                        .padding(.horizontal, 10)
+                        .padding(.bottom, 12)
                     }
-                    .listStyle(.plain)
                 }
             }
             .navigationTitle("AiKanaKeyboard")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .navigationBarLeading) {
-                    EditButton()
-                }
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button {
                         newPhrase = ""
@@ -138,13 +163,10 @@ struct ContentView: View {
         }
     }
 
-    private func movePhrases(from source: IndexSet, to destination: Int) {
-        phrases.move(fromOffsets: source, toOffset: destination)
-        persist()
-    }
-
-    private func deletePhrases(at offsets: IndexSet) {
-        phrases.remove(atOffsets: offsets)
+    private func movePhrase(at index: Int, by offset: Int) {
+        let target = index + offset
+        guard phrases.indices.contains(index), phrases.indices.contains(target) else { return }
+        phrases.swapAt(index, target)
         persist()
     }
 
