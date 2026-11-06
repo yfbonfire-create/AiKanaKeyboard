@@ -687,14 +687,21 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
       }
 
       private func synonymCandidates(for reading: String, normal: [String]) -> [String] {
+          let sources = [reading] + normal
+          let normalSet = Set(normal)
+          var seen = normalSet
           var values: [String] = []
-          for source in [reading] + normal {
-              for word in paraphraseDictionary[source] ?? []
-                  where !normal.contains(word) && !values.contains(word) {
+          for source in sources {
+              for word in paraphraseDictionary[source] ?? [] where seen.insert(word).inserted {
                   values.append(word)
               }
           }
-          return Array(values.prefix(50))
+          for word in AiKanaOfflineSynonyms.candidates(
+              for: sources, excluding: seen, limit: 100 - values.count
+          ) where seen.insert(word).inserted {
+              values.append(word)
+          }
+          return Array(values.prefix(100))
       }
 
       private func candidates() -> [String] {
