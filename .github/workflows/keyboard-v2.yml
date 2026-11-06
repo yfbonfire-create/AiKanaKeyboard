@@ -74,6 +74,9 @@ jobs:
           print("New bundle IDs configured")
           PY
           xcodegen generate --spec project.yml
+      - name: Check Swift source syntax
+        run: |
+          swiftc -frontend -parse App/AiKanaApp.swift KeyboardExtension/*.swift
       - name: Build iPhone app
         run: |
           xcodebuild -project AiKanaKeyboard.xcodeproj -scheme AiKanaKeyboard -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
