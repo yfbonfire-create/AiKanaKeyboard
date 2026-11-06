@@ -149,9 +149,10 @@ final class KeyboardViewController: UIInputViewController {
           "よてい": ["計画", "スケジュール", "見込み"],
           "予定": ["計画", "スケジュール", "見込み"]
       ]
-      private let compositionBar = UIStackView()
-      private let candidateScroll = UIScrollView()
-      private let compositionLabel = UILabel()
+      private let candidateShelf = AiKanaCandidateShelf()
+      private var candidateShelfHeight: NSLayoutConstraint?
+      private var keyboardHeight: NSLayoutConstraint?
+      private var keyboardIsCollapsed = false
       private let kana: [String: [String]] = [
           "あ": ["あ", "い", "う", "え", "お"],
           "か": ["か", "き", "く", "け", "こ"],
@@ -183,72 +184,58 @@ final class KeyboardViewController: UIInputViewController {
       ]
 
       override func viewDidLoad() {
-                super.viewDidLoad()
+          super.viewDidLoad()
+          view.backgroundColor = UIColor(red: 0.09, green: 0.10, blue: 0.13, alpha: 1)
+          keyboardStack.axis = .vertical
+          keyboardStack.spacing = 3
+          keyboardStack.distribution = .fillEqually
+          keyboardStack.translatesAutoresizingMaskIntoConstraints = false
+          candidateShelf.translatesAutoresizingMaskIntoConstraints = false
+          view.addSubview(candidateShelf)
+          view.addSubview(keyboardStack)
+          let shelfHeight = candidateShelf.heightAnchor.constraint(equalToConstant: 116)
+          candidateShelfHeight = shelfHeight
+          let height = view.heightAnchor.constraint(equalToConstant: 370)
+          keyboardHeight = height
+          NSLayoutConstraint.activate([
+              height,
+              shelfHeight,
+              candidateShelf.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+              candidateShelf.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+              candidateShelf.topAnchor.constraint(equalTo: view.topAnchor, constant: 2),
+              keyboardStack.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 3),
+              keyboardStack.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -3),
+              keyboardStack.topAnchor.constraint(equalTo: candidateShelf.bottomAnchor, constant: 3),
+              keyboardStack.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -3)
+          ])
+          candidateShelf.onSelect = { [weak self] text in
+              self?.commitCandidateText(text)
+          }
+          candidateShelf.onCollapseChange = { [weak self] collapsed in
+              self?.setKeyboardCollapsed(collapsed)
+          }
+          let down = UISwipeGestureRecognizer(target: self, action: #selector(collapseWithSwipe))
+          down.direction = .down
+          down.cancelsTouchesInView = false
+          keyboardStack.addGestureRecognizer(down)
+          candidateLabel.isHidden = true
+          loadPhrases()
+          learnedCounts = UserDefaults.standard.dictionary(forKey: learningKey) as? [String: [String: Int]] ?? [:]
+          refreshCandidates()
+          showKeyboard()
+      }
 
-                view.backgroundColor = UIColor(
-                              red: 0.12, green: 0.13, blue: 0.15, alpha: 1
-                )
+      @objc private func collapseWithSwipe() {
+          guard mode == .japanese else { return }
+          candidateShelf.setCollapsed(true)
+      }
 
-                keyboardStack.axis = .vertical
-                keyboardStack.spacing = 5
-                keyboardStack.distribution = .fillEqually
-                keyboardStack.translatesAutoresizingMaskIntoConstraints = false
-
-                view.addSubview(keyboardStack)
-
-                NSLayoutConstraint.activate([
-                              keyboardStack.leadingAnchor.constraint(
-                                                equalTo: view.leadingAnchor, constant: 4
-                              ),
-                              keyboardStack.trailingAnchor.constraint(
-                                                equalTo: view.trailingAnchor, constant: -4
-                              ),
-                              keyboardStack.topAnchor.constraint(equalTo: view.topAnchor, constant: 46),
-                              keyboardStack.bottomAnchor.constraint(
-                                                equalTo: view.bottomAnchor, constant: -4
-                              ),
-                              view.heightAnchor.constraint(
-                                                greaterThanOrEqualToConstant: 270
-                              )
-                ])
-
-                candidateLabel.textAlignment = .center
-                candidateLabel.textColor = .white
-                candidateLabel.font = .systemFont(ofSize: 17, weight: .medium)
-                candidateLabel.backgroundColor = UIColor(white: 0.20, alpha: 1)
-                candidateLabel.isHidden = true
-                candidateLabel.translatesAutoresizingMaskIntoConstraints = false
-                view.addSubview(candidateLabel)
-                NSLayoutConstraint.activate([
-                    candidateLabel.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 8),
-                    candidateLabel.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -8),
-                    candidateLabel.bottomAnchor.constraint(equalTo: view.topAnchor, constant: 0),
-                    candidateLabel.heightAnchor.constraint(equalToConstant: 32)
-                ])
-                loadPhrases()
-                learnedCounts = UserDefaults.standard.dictionary(forKey: learningKey) as? [String: [String: Int]] ?? [:]
-                candidateScroll.showsHorizontalScrollIndicator = false
-                candidateScroll.translatesAutoresizingMaskIntoConstraints = false
-                view.addSubview(candidateScroll)
-                candidateScroll.addSubview(compositionBar)
-                compositionBar.axis = .horizontal
-                compositionBar.spacing = 4
-                compositionBar.translatesAutoresizingMaskIntoConstraints = false
-                NSLayoutConstraint.activate([
-                    candidateScroll.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 4),
-                    candidateScroll.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -4),
-                    candidateScroll.topAnchor.constraint(equalTo: view.topAnchor, constant: 4),
-                    candidateScroll.heightAnchor.constraint(equalToConstant: 38),
-                    compositionBar.leadingAnchor.constraint(equalTo: candidateScroll.contentLayoutGuide.leadingAnchor),
-                    compositionBar.trailingAnchor.constraint(equalTo: candidateScroll.contentLayoutGuide.trailingAnchor),
-                    compositionBar.topAnchor.constraint(equalTo: candidateScroll.contentLayoutGuide.topAnchor),
-                    compositionBar.bottomAnchor.constraint(equalTo: candidateScroll.contentLayoutGuide.bottomAnchor),
-                    compositionBar.heightAnchor.constraint(equalTo: candidateScroll.frameLayoutGuide.heightAnchor)
-                ])
-                // The composition bar occupies the top area, above the keyboard rows.
-                candidateLabel.isHidden = true
-                refreshCandidates()
-                showKeyboard()
+      private func setKeyboardCollapsed(_ collapsed: Bool) {
+          keyboardIsCollapsed = collapsed
+          keyboardStack.isHidden = collapsed
+          candidateShelfHeight?.constant = collapsed ? 350 : 116
+          keyboardHeight?.constant = collapsed ? 354 : 370
+          view.layoutIfNeeded()
       }
 
       private func showKeyboard() {
