@@ -301,7 +301,7 @@ final class KeyboardViewController: UIInputViewController {
                                                 action: #selector(keyPressed(_:)),
                                                 for: .touchUpInside
                               )
-                              if mode == .japanese && kana[key] != nil {
+                              if mode == .japanese && (kana[key] != nil || key == "、。") {
                                   let pan = UIPanGestureRecognizer(target: self, action: #selector(kanaFlick(_:)))
                                   pan.cancelsTouchesInView = true
                                   button.addGestureRecognizer(pan)
@@ -319,7 +319,7 @@ final class KeyboardViewController: UIInputViewController {
       @objc private func kanaFlick(_ gesture: UIPanGestureRecognizer) {
           guard let button = gesture.view as? UIButton,
                 let key = button.currentTitle,
-                let options = kana[key] else { return }
+                let options = key == "、。" ? punctuationFlick : kana[key] else { return }
           let translation = gesture.translation(in: button)
           let index: Int
           if hypot(translation.x, translation.y) < flickThreshold {
@@ -338,7 +338,10 @@ final class KeyboardViewController: UIInputViewController {
               candidateLabel.isHidden = true
               keyboardStack.alpha = 1
               // The pan recognizer cancels the button's touchUpInside for a real flick.
-              if index != 0 { appendKana(options[index]) }
+              if index != 0 {
+                  if key == "、。" { insertPunctuation(options[index]) }
+                  else { appendKana(options[index]) }
+              }
           case .cancelled, .failed:
               candidateLabel.isHidden = true
               keyboardStack.alpha = 1
@@ -346,21 +349,44 @@ final class KeyboardViewController: UIInputViewController {
           }
       }
 
-      private func transformLastKana() {
-          guard let last = composingText.last ?? textDocumentProxy.documentContextBeforeInput?.last else { return }
-          let value = String(last)
-          let replacement: String?
-          if let v = voiced[value] { replacement = v }
-          else if let v = semiVoiced[value] { replacement = v }
-          else if let v = small[value] { replacement = v }
-          else if let original = voiced.first(where: { $0.value == value })?.key { replacement = original }
-          else if let original = semiVoiced.first(where: { $0.value == value })?.key { replacement = original }
-          else if let original = small.first(where: { $0.value == value })?.key { replacement = original }
-          else { replacement = nil }
-          if let replacement {
-              if !composingText.isEmpty { composingText.removeLast(); appendKana(replacement) }
-              else { textDocumentProxy.deleteBackward(); textDocumentProxy.insertText(replacement) }
+      // Cycle through available kana variants:
+      // は → ば → ぱ → は; つ → づ → っ → つ; あ → ぁ → あ.
+      private func nextKanaVariant(_ value: String) -> String? {
+          let base = voiced.first(where: { $0.value == value })?.key
+              ?? semiVoiced.first(where: { $0.value == value })?.key
+              ?? small.first(where: { $0.value == value })?.key
+              ?? value
+          var options = [base]
+          for dictionary in [voiced, semiVoiced, small] {
+              if let variant = dictionary[base], !options.contains(variant) {
+                  options.append(variant)
+              }
           }
+          guard options.count > 1,
+                let index = options.firstIndex(of: value) else { return nil }
+          return options[(index + 1) % options.count]
+      }
+
+      private func transformLastKana() {
+          guard let last = composingText.last ?? textDocumentProxy.documentContextBeforeInput?.last,
+                let replacement = nextKanaVariant(String(last)) else { return }
+          if !composingText.isEmpty {
+              composingText.removeLast()
+              composingText += replacement
+              candidateIndex = 0
+              updateMarkedComposition()
+              refreshCandidates()
+          } else {
+              textDocumentProxy.deleteBackward()
+              textDocumentProxy.insertText(replacement)
+          }
+      }
+
+      private let punctuationFlick = ["、", "。", "？", "。", "！"]
+
+      private func insertPunctuation(_ punctuation: String) {
+          commitComposition()
+          textDocumentProxy.insertText(punctuation)
       }
 
       @objc private func keyPressed(_ sender: UIButton) {
@@ -427,6 +453,9 @@ final class KeyboardViewController: UIInputViewController {
                           case "🌐":
                               commitComposition()
                               advanceToNextInputMode()
+
+                          case "、。":
+                              insertPunctuation("、")
 
                           case "゛小":
                               transformLastKana()
