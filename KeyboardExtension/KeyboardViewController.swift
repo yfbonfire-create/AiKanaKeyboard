@@ -460,6 +460,49 @@ final class KeyboardViewController: UIInputViewController {
           }
       }
 
+      private func handleGearGesture(_ direction: Int) {
+          switch direction {
+          case 1: showDateTimeChoices()
+          case 2:
+              commitComposition()
+              if let contents = UIPasteboard.general.string {
+                  textDocumentProxy.insertText(contents)
+              }
+          case 3: showPhrases()
+          default: showUtilityMenu()
+          }
+      }
+
+      private func showUtilityMenu() {
+          keyboardStack.arrangedSubviews.forEach {
+              keyboardStack.removeArrangedSubview($0)
+              $0.removeFromSuperview()
+          }
+          keyboardStack.distribution = .fillEqually
+          addRow(["戻る", "定型文", "日時"])
+          addRow(["クリップボード", "ABC", "123"])
+      }
+
+      private func showDateTimeChoices() {
+          commitComposition()
+          let date = Date()
+          let locale = Locale(identifier: "ja_JP")
+          let templates = [
+              "yyyy年M月d日(E)", "yyyy/MM/dd", "yyyy-MM-dd", "M月d日(E)",
+              "yyyy年M月d日", "yyyy/MM/dd HH:mm", "yyyy-MM-dd HH:mm",
+              "HH:mm", "H時mm分", "yyyy年M月", "M/d(E) HH:mm",
+              "EEEE", "yyyyMMdd", "HH:mm:ss"
+          ]
+          utilityCandidates = templates.map { pattern in
+              let formatter = DateFormatter()
+              formatter.locale = locale
+              formatter.dateFormat = pattern
+              return formatter.string(from: date)
+          }
+          candidateShelf.update(normal: utilityCandidates, synonyms: [], selected: nil)
+          candidateShelf.setCollapsed(true)
+      }
+
       private func transformLastKana() {
           guard let last = composingText.last ?? textDocumentProxy.documentContextBeforeInput?.last,
                 let replacement = KanaKeyBehavior.nextVariant(of: String(last), voiced: voiced, semiVoiced: semiVoiced, small: small) else { return }
@@ -599,6 +642,7 @@ final class KeyboardViewController: UIInputViewController {
       }
 
       private func appendKana(_ value: String) {
+          utilityCandidates = []
           composingText += value
           candidateIndex = 0
           updateMarkedComposition()
@@ -654,6 +698,10 @@ final class KeyboardViewController: UIInputViewController {
       }
 
       private func refreshCandidates() {
+          if !utilityCandidates.isEmpty {
+              candidateShelf.update(normal: utilityCandidates, synonyms: [], selected: nil)
+              return
+          }
           guard !composingText.isEmpty else {
               candidateShelf.update(normal: [], synonyms: [], selected: nil)
               return
@@ -668,6 +716,13 @@ final class KeyboardViewController: UIInputViewController {
       }
 
       private func commitCandidateText(_ selected: String) {
+          if utilityCandidates.contains(selected) {
+              textDocumentProxy.insertText(selected)
+              utilityCandidates = []
+              candidateShelf.setCollapsed(false)
+              refreshCandidates()
+              return
+          }
           guard !composingText.isEmpty, candidates().contains(selected) else { return }
           rememberConversion(selected)
           commitMarkedComposition(selected)
