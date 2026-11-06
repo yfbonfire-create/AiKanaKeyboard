@@ -30,7 +30,7 @@ enum MozcDictionarySegmenter {
             for count in 1...limit {
                 let key = String(chars[i..<(i + count)])
                 let candidates = (dictionary[key] ?? fallback[key] ?? [])
-                for (rank, word) in candidates.prefix(2).enumerated() {
+                for (rank, word) in candidates.prefix(4).enumerated() {
                     for suffix in best[i + count] {
                         choices.append(Path(
                             text: word + suffix.text,
@@ -51,9 +51,9 @@ enum MozcDictionarySegmenter {
             var seen = Set<String>()
             best[i] = choices.sorted { $0.score > $1.score }.filter {
                 seen.insert($0.text).inserted
-            }.prefix(4).map { $0 }
+            }.prefix(12).map { $0 }
         }
         let results = best[0].filter { $0.dictionaryParts >= 2 && $0.text != reading }
-        return Array(results.prefix(3).map(\.text))
+        return Array(results.prefix(10).map(\.text))
     }
 }
