@@ -247,7 +247,7 @@ final class KeyboardViewController: UIInputViewController {
 
                 switch mode {
                           case .japanese:
-                              addRow(["記号", "あ", "か", "さ", "⌫"])
+                              addRow(["⚙", "あ", "か", "さ", "⌫"])
                               addRow(["123", "た", "な", "は", "空白"])
                               addRow(["ABC", "ま", "や", "ら", composingText.isEmpty ? "改行" : "確定"])
                               addRow(["定型文", "゛小", "わ", "、。", "🌐"])
@@ -270,7 +270,7 @@ final class KeyboardViewController: UIInputViewController {
       private func addRow(_ keys: [String]) {
                 let row = UIStackView()
                 row.axis = .horizontal
-                row.spacing = 4
+                row.spacing = 3
                 row.distribution = .fillEqually
 
                 for key in keys {
@@ -280,10 +280,13 @@ final class KeyboardViewController: UIInputViewController {
                                                 ofSize: key.count > 3 ? 15 : 24
                               )
                               button.setTitleColor(.white, for: .normal)
-                              button.backgroundColor = UIColor(
-                                                red: 0.28, green: 0.30, blue: 0.32, alpha: 1
-                              )
+                              button.backgroundColor = (key == "確定")
+                                  ? UIColor.systemBlue
+                                  : UIColor(red: 0.15, green: 0.17, blue: 0.21, alpha: 1)
                               button.layer.cornerRadius = 7
+                              if mode == .japanese, let options = kana[key] {
+                                  addDirectionalHints(to: button, options: options)
+                              }
                               button.addTarget(
                                                 self,
                                                 action: #selector(keyPressed(_:)),
@@ -385,6 +388,36 @@ final class KeyboardViewController: UIInputViewController {
           flickPreview?.removeFromSuperview()
           flickPreview = nil
           flickPreviewLabels = []
+      }
+
+      private func addDirectionalHints(to button: UIButton, options: [String]) {
+          guard options.count == 5 else { return }
+          for (index, word) in [(1, options[1]), (2, options[2]),
+                                (3, options[3]), (4, options[4])] {
+              let label = UILabel()
+              label.font = .systemFont(ofSize: 9, weight: .regular)
+              label.textColor = UIColor(white: 0.70, alpha: 1)
+              label.textAlignment = .center
+              label.text = word
+              label.isUserInteractionEnabled = false
+              label.translatesAutoresizingMaskIntoConstraints = false
+              button.addSubview(label)
+              label.heightAnchor.constraint(equalToConstant: 12).isActive = true
+              switch index {
+              case 1:
+                  label.leadingAnchor.constraint(equalTo: button.leadingAnchor, constant: 2).isActive = true
+                  label.centerYAnchor.constraint(equalTo: button.centerYAnchor).isActive = true
+              case 2:
+                  label.centerXAnchor.constraint(equalTo: button.centerXAnchor).isActive = true
+                  label.topAnchor.constraint(equalTo: button.topAnchor, constant: 1).isActive = true
+              case 3:
+                  label.trailingAnchor.constraint(equalTo: button.trailingAnchor, constant: -2).isActive = true
+                  label.centerYAnchor.constraint(equalTo: button.centerYAnchor).isActive = true
+              default:
+                  label.centerXAnchor.constraint(equalTo: button.centerXAnchor).isActive = true
+                  label.bottomAnchor.constraint(equalTo: button.bottomAnchor, constant: -1).isActive = true
+              }
+          }
       }
 
       @objc private func kanaFlick(_ gesture: UILongPressGestureRecognizer) {
