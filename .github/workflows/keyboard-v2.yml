@@ -14,7 +14,8 @@ jobs:
       - name: Fetch Mozc OSS dictionary sources
         run: |
           git clone --depth 1 --filter=blob:none --sparse https://github.com/google/mozc.git third_party/mozc
-          git -C third_party/mozc sparse-checkout set src/data/dictionary_oss LICENSE
+          git -C third_party/mozc sparse-checkout set src/data/dictionary_oss
+          # LICENSE is a root-level file and is automatically included in cone mode.
           test -f third_party/mozc/src/data/dictionary_oss/dictionary00.txt
           test -f third_party/mozc/src/data/dictionary_oss/README.txt
           test -f third_party/mozc/LICENSE
