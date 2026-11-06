@@ -1,0 +1,26 @@
+name: Probe native Mozc engine for iOS
+
+on:
+  workflow_dispatch:
+
+jobs:
+  native-mozc-ios-probe:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - name: Install Bazelisk
+        run: brew install bazelisk
+      - name: Checkout upstream Mozc for native iOS conversion experiment
+        run: git clone --depth 1 https://github.com/google/mozc.git mozc-native
+      - name: Check Bazel engine target for iOS arm64
+        run: |
+          set -o pipefail
+          cd mozc-native/src
+          bazelisk build --config=macos_env --define=TARGET=ios --ios_multi_cpus=arm64 --compilation_mode=opt --verbose_failures //engine:oss_engine_factory 2>&1 | tee "$GITHUB_WORKSPACE/mozc-ios-native-build.log"
+      - name: Preserve build diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mozc-ios-native-build-diagnostics
+          path: mozc-ios-native-build.log
+          if-no-files-found: ignore
