@@ -21,9 +21,11 @@ final class KeyboardViewController: UIInputViewController {
           for reading in readings {
               let chars = Array(reading)
               guard chars.count > 1 else { continue }
-              for length in 1..<chars.count {
+              // The Mozc dictionary is large. Index only short prefixes to keep
+              // memory and first-keystroke latency reasonable on an iPhone.
+              for length in 1..<min(chars.count, 4) {
                   let prefix = String(chars.prefix(length))
-                  if (index[prefix]?.count ?? 0) < 12 {
+                  if (index[prefix]?.count ?? 0) < 6 {
                       index[prefix, default: []].append(reading)
                   }
               }
