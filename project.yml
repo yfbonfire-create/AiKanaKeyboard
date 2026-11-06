@@ -20,8 +20,10 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: jp.aikana.keyboard
-        INFOPLIST_KEY_CFBundleDisplayName: AiKana Keyboard
+        INFOPLIST_KEY_CFBundleDisplayName: AiKana
+        CODE_SIGN_ENTITLEMENTS: KeyboardExtension/AiKanaKeyboard.entitlements Keyboard
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        CODE_SIGN_ENTITLEMENTS: App/AiKanaKeyboard.entitlements
     dependencies:
       - target: AiKanaExtension
         embed: true
