@@ -24,6 +24,29 @@ jobs:
           python3 scripts/import_mozc_dictionary.py
           test -f KeyboardExtension/mozc-dictionary-notices.txt
           test "$(wc -l < KeyboardExtension/lexicon.tsv)" -gt 10000
+      - name: Prepare selected iOS app icon
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import json, shutil, struct
+          source = Path("AppIcon-1024.png")
+          destination = Path("App/Assets.xcassets/AppIcon.appiconset")
+          destination.mkdir(parents=True, exist_ok=True)
+          if not source.is_file():
+              print("Icon not uploaded yet: build will use default app icon")
+          else:
+              with source.open("rb") as f:
+                  header = f.read(24)
+              assert header[:8] == b"\\x89PNG\\r\\n\\x1a\\n", "Icon is not a PNG"
+              width, height = struct.unpack(">II", header[16:24])
+              assert width == height == 1024, f"Expected 1024x1024, got {width}x{height}"
+              shutil.copyfile(source, destination / "AppIcon-1024.png")
+              (destination / "Contents.json").write_text(json.dumps({
+                  "images": [{"filename": "AppIcon-1024.png", "idiom": "universal", "platform": "ios", "size": "1024x1024"}],
+                  "info": {"author": "xcode", "version": 1}
+              }, indent=2) + "\\n")
+              print("Selected neon keyboard icon prepared")
+          PY
       - name: Prepare fresh identifiers
         run: |
           python3 - <<'PY'
