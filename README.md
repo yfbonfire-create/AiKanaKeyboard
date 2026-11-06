@@ -1,16 +1,31 @@
-# AiKana Keyboard v0.2 - GitHub Actions build scaffold
+# AiKanaKeyboard v2 — iPhone Japanese keyboard
 
-This repository contains an iOS host app, a custom keyboard extension, an XcodeGen project specification and a GitHub Actions macOS workflow.
+This repository builds an iOS host app and custom keyboard extension using XcodeGen and GitHub Actions.
 
-## Steps
-1. Create a **private** GitHub repository named `AiKanaKeyboard`.
-2. Upload the **contents of this folder** to the repository root (include `.github/workflows/build.yml`).
-3. Go to **Actions → iOS unsigned build → Run workflow** (or push to main).
-4. If the workflow succeeds, download the `AiKanaKeyboard-unsigned-ipa` artifact and extract its ZIP container to obtain the `.ipa`.
+## Current direction
 
-## Important limitations
-- The IPA is **unsigned**. Successful compilation does not prove it can be installed using a free Apple ID/AltStore; the keyboard extension requires its own provisioning/signing support. Do not assume AltStore can sign this bundle until tested.
-- The keyboard code is an **unverified prototype**, not a working IME. No kanji conversion, AI suggestions, learning, or phrase editing is implemented.
-- The paste feature may be restricted by iOS permissions; `RequestsOpenAccess` is false by default to avoid granting network access unnecessarily.
-- GitHub Actions macOS minutes and availability depend on current GitHub plan and usage. Private repositories can consume included minutes.
-- No Apple credentials or secrets are needed for this unsigned compile test. Never commit passwords or API keys.
+- Offline kana-to-kanji conversion using the bundled lexicon and a small built-in dictionary
+- Offline synonym and alternative-phrase suggestions, shown with the prefix **類:**
+- Learning of selected ordinary conversion candidates
+- Japanese kana flick, English and symbol modes
+- Phrase storage, editing and clipboard controls
+- **No cloud AI candidate requests, AI settings, or API/Secret entry in the iOS keyboard**
+
+## Important accuracy limitation
+
+The current offline dictionary is a **small prototype dictionary**, **not Google Japanese Input** and **not a bundled Mozc engine**. Google's open-source Mozc project originated from Google Japanese Input, but has its own dictionary and build system. iOS integration and all applicable third-party dictionary license notices must be evaluated before any Mozc-based conversion engine can be shipped.
+
+## Build
+
+1. Open `.github/workflows/keyboard-v2.yml` under GitHub Actions.
+2. Select **Run workflow**.
+3. Download the unsigned IPA artifact from the successful run.
+4. Use AltStore and select **Keep App Extensions**. The keyboard extension needs signing as well as the host app.
+
+Do not change the established bundle identifiers without checking available Apple App IDs.
+
+## Privacy
+
+Conversion and synonym suggestions in the iOS keyboard are local. The Cloudflare backend, if still deployed separately, is **not called** by this keyboard version. Removing files from this repository does not delete an independently deployed Cloudflare Worker.
+
+This is an evolving prototype; successful GitHub compilation is not proof of correct operation on an iPhone.
