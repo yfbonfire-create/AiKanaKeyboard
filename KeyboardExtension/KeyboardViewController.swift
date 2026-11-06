@@ -26,7 +26,7 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
               // memory and first-keystroke latency reasonable on an iPhone.
               for length in 1..<min(chars.count, 4) {
                   let prefix = String(chars.prefix(length))
-                  if (index[prefix]?.count ?? 0) < 6 {
+                  if (index[prefix]?.count ?? 0) < 24 {
                       index[prefix, default: []].append(reading)
                   }
               }
@@ -244,8 +244,8 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
               refreshCandidates()
           }
           keyboardStack.isHidden = collapsed
-          candidateShelfHeight?.constant = collapsed ? 345 : 116
-          keyboardHeight?.constant = 370
+          candidateShelfHeight?.constant = collapsed ? 445 : 116
+          keyboardHeight?.constant = collapsed ? 465 : 370
           view.layoutIfNeeded()
       }
 
@@ -675,9 +675,13 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
           if !values.contains(reading) { values.append(reading) }
           let katakana = reading.applyingTransform(.hiraganaToKatakana, reverse: false) ?? reading
           if katakana != reading && !values.contains(katakana) { values.append(katakana) }
-          for completion in (completionIndex[reading] ?? []).prefix(3) {
-              if let word = (bundledDictionary[completion] ?? conversionDictionary[completion])?.first,
-                 !values.contains(word) { values.append(word) }
+          if reading.count >= 2 {
+              for completion in (completionIndex[reading] ?? []).prefix(18) {
+                  let suggestions = bundledDictionary[completion] ?? conversionDictionary[completion] ?? []
+                  for word in suggestions.prefix(2) where !values.contains(word) {
+                      values.append(word)
+                  }
+              }
           }
           return values
       }
