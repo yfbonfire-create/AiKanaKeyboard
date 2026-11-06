@@ -225,7 +225,7 @@ final class KeyboardViewController: UIInputViewController {
                     candidateLabel.bottomAnchor.constraint(equalTo: view.topAnchor, constant: 0),
                     candidateLabel.heightAnchor.constraint(equalToConstant: 32)
                 ])
-                phrases = UserDefaults.standard.stringArray(forKey: phraseKey) ?? defaultPhrases
+                loadPhrases()
                 learnedCounts = UserDefaults.standard.dictionary(forKey: learningKey) as? [String: [String: Int]] ?? [:]
                 candidateScroll.showsHorizontalScrollIndicator = false
                 candidateScroll.translatesAutoresizingMaskIntoConstraints = false
@@ -892,7 +892,29 @@ final class KeyboardViewController: UIInputViewController {
           refreshSettingsPanel()
           renderSettingsKeys()
       }
+      private let sharedPhraseSuite = "group.jp.aikana.keyboard.shared"
+
+      private func loadPhrases() {
+          if let shared = UserDefaults(suiteName: sharedPhraseSuite),
+             let stored = shared.stringArray(forKey: phraseKey) {
+              phrases = stored
+              return
+          }
+          // Migrate phrases saved by earlier builds into the shared App Group.
+          let legacy = UserDefaults.standard.stringArray(forKey: phraseKey) ?? defaultPhrases
+          phrases = legacy
+          UserDefaults(suiteName: sharedPhraseSuite)?.set(legacy, forKey: phraseKey)
+      }
+
+      override func viewWillAppear(_ animated: Bool) {
+          super.viewWillAppear(animated)
+          loadPhrases()
+          showPhrases()
+      }
+
       private func savePhrases() {
+          UserDefaults(suiteName: sharedPhraseSuite)?.set(phrases, forKey: phraseKey)
+          // Keep a local copy for backward compatibility with older keyboard builds.
           UserDefaults.standard.set(phrases, forKey: phraseKey)
           showPhrases()
       }
