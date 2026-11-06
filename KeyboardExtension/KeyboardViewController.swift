@@ -319,7 +319,7 @@ final class KeyboardViewController: UIInputViewController {
       @objc private func kanaFlick(_ gesture: UIPanGestureRecognizer) {
           guard let button = gesture.view as? UIButton,
                 let key = button.currentTitle,
-                let options = key == "、。" ? punctuationFlick : kana[key] else { return }
+                let options = key == "、。" ? KanaKeyBehavior.punctuationFlick : kana[key] else { return }
           let translation = gesture.translation(in: button)
           let index: Int
           if hypot(translation.x, translation.y) < flickThreshold {
@@ -349,27 +349,9 @@ final class KeyboardViewController: UIInputViewController {
           }
       }
 
-      // Cycle through available kana variants:
-      // は → ば → ぱ → は; つ → づ → っ → つ; あ → ぁ → あ.
-      private func nextKanaVariant(_ value: String) -> String? {
-          let base = voiced.first(where: { $0.value == value })?.key
-              ?? semiVoiced.first(where: { $0.value == value })?.key
-              ?? small.first(where: { $0.value == value })?.key
-              ?? value
-          var options = [base]
-          for dictionary in [small, voiced, semiVoiced] {
-              if let variant = dictionary[base], !options.contains(variant) {
-                  options.append(variant)
-              }
-          }
-          guard options.count > 1,
-                let index = options.firstIndex(of: value) else { return nil }
-          return options[(index + 1) % options.count]
-      }
-
       private func transformLastKana() {
           guard let last = composingText.last ?? textDocumentProxy.documentContextBeforeInput?.last,
-                let replacement = nextKanaVariant(String(last)) else { return }
+                let replacement = KanaKeyBehavior.nextVariant(of: String(last), voiced: voiced, semiVoiced: semiVoiced, small: small) else { return }
           if !composingText.isEmpty {
               composingText.removeLast()
               composingText += replacement
@@ -381,8 +363,6 @@ final class KeyboardViewController: UIInputViewController {
               textDocumentProxy.insertText(replacement)
           }
       }
-
-      private let punctuationFlick = ["、", "。", "？", "。", "！"]
 
       private func insertPunctuation(_ punctuation: String) {
           commitComposition()
