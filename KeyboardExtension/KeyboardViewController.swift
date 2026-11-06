@@ -1,6 +1,6 @@
 import UIKit
 
-final class KeyboardViewController: UIInputViewController {
+final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate {
 
       private enum Mode {
                 case japanese, english, symbols
@@ -218,12 +218,18 @@ final class KeyboardViewController: UIInputViewController {
           let down = UISwipeGestureRecognizer(target: self, action: #selector(collapseWithSwipe))
           down.direction = .down
           down.cancelsTouchesInView = false
+          down.delegate = self
           keyboardStack.addGestureRecognizer(down)
           candidateLabel.isHidden = true
           loadPhrases()
           learnedCounts = UserDefaults.standard.dictionary(forKey: learningKey) as? [String: [String: Int]] ?? [:]
           refreshCandidates()
           showKeyboard()
+      }
+
+      func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                             shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+          return true
       }
 
       @objc private func collapseWithSwipe() {
@@ -233,6 +239,10 @@ final class KeyboardViewController: UIInputViewController {
 
       private func setKeyboardCollapsed(_ collapsed: Bool) {
           keyboardIsCollapsed = collapsed
+          if !collapsed && !utilityCandidates.isEmpty {
+              utilityCandidates = []
+              refreshCandidates()
+          }
           keyboardStack.isHidden = collapsed
           candidateShelfHeight?.constant = collapsed ? 345 : 116
           keyboardHeight?.constant = 370
