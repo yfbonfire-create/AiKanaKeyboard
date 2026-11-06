@@ -53,7 +53,7 @@ struct ContentView: View {
                                 .foregroundColor(.secondary)
                         }
                         Spacer()
-                        Text("\\(phrases.count)件")
+                        Text("\(phrases.count)件")
                             .font(.subheadline.monospacedDigit())
                             .foregroundColor(.secondary)
                     }
@@ -87,7 +87,7 @@ struct ContentView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     List {
-                        ForEach(phrases.indices, id: \\.self) { index in
+                        ForEach(phrases.indices, id: \.self) { index in
                             HStack(spacing: 12) {
                                 Text(String(format: "%02d", index + 1))
                                     .font(.caption.monospacedDigit())
