@@ -26,26 +26,31 @@ jobs:
           test "$(wc -l < KeyboardExtension/lexicon.tsv)" -gt 10000
       - name: Prepare selected iOS app icon
         run: |
+          set -euo pipefail
+          SOURCE="AppIcon-1024.png"
+          DEST="App/Assets.xcassets/AppIcon.appiconset"
+          mkdir -p "$DEST"
+          test -f "$SOURCE" || { echo "ERROR: Upload AppIcon-1024.png to the repository root"; exit 1; }
+          # Decode and resize the uploaded PNG, even if it was saved at 1254px.
+          sips -s format png -z 1024 1024 "$SOURCE" --out "$DEST/AppIcon-1024.png"
           python3 - <<'PY'
           from pathlib import Path
-          import json, shutil, struct
-          source = Path("AppIcon-1024.png")
+          import json, struct
           destination = Path("App/Assets.xcassets/AppIcon.appiconset")
-          destination.mkdir(parents=True, exist_ok=True)
-          if not source.is_file():
-              print("Icon not uploaded yet: build will use default app icon")
-          else:
-              with source.open("rb") as f:
-                  header = f.read(24)
-              assert header[:8] == b"\\x89PNG\\r\\n\\x1a\\n", "Icon is not a PNG"
-              width, height = struct.unpack(">II", header[16:24])
-              assert width == height == 1024, f"Expected 1024x1024, got {width}x{height}"
-              shutil.copyfile(source, destination / "AppIcon-1024.png")
-              (destination / "Contents.json").write_text(json.dumps({
-                  "images": [{"filename": "AppIcon-1024.png", "idiom": "universal", "platform": "ios", "size": "1024x1024"}],
+          image = destination / "AppIcon-1024.png"
+          with image.open("rb") as f:
+              header = f.read(24)
+          assert header[:8] == bytes.fromhex("89504e470d0a1a0a"), "Converted icon is not PNG"
+          width, height = struct.unpack(">II", header[16:24])
+          assert (width, height) == (1024, 1024), f"Unexpected icon size: {width}x{height}"
+          (destination / "Contents.json").write_text(
+              json.dumps({
+                  "images": [{"filename": image.name, "idiom": "universal", "platform": "ios", "size": "1024x1024"}],
                   "info": {"author": "xcode", "version": 1}
-              }, indent=2) + "\\n")
-              print("Selected neon keyboard icon prepared")
+              }, indent=2),
+              encoding="utf-8"
+          )
+          print("App icon validated and prepared at 1024x1024")
           PY
       - name: Prepare fresh identifiers
         run: |
