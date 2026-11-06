@@ -198,6 +198,21 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
           candidateShelf.translatesAutoresizingMaskIntoConstraints = false
           view.addSubview(candidateShelf)
           view.addSubview(keyboardStack)
+          candidateLabel.backgroundColor = UIColor(red: 0.13, green: 0.22, blue: 0.34, alpha: 0.98)
+          candidateLabel.textAlignment = .center
+          candidateLabel.textColor = .white
+          candidateLabel.font = .systemFont(ofSize: 12, weight: .medium)
+          candidateLabel.layer.cornerRadius = 7
+          candidateLabel.clipsToBounds = true
+          candidateLabel.numberOfLines = 2
+          candidateLabel.translatesAutoresizingMaskIntoConstraints = false
+          view.addSubview(candidateLabel)
+          NSLayoutConstraint.activate([
+              candidateLabel.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 8),
+              candidateLabel.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -8),
+              candidateLabel.topAnchor.constraint(equalTo: view.topAnchor, constant: 8),
+              candidateLabel.heightAnchor.constraint(equalToConstant: 35)
+          ])
           let shelfHeight = candidateShelf.heightAnchor.constraint(equalToConstant: 116)
           candidateShelfHeight = shelfHeight
           let height = view.heightAnchor.constraint(equalToConstant: 370)
@@ -1064,24 +1079,31 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
           showPhrases()
       }
 
+      private func showKeyboardNotice(_ text: String) {
+          candidateLabel.text = text
+          candidateLabel.isHidden = false
+          view.bringSubviewToFront(candidateLabel)
+          DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self] in
+              guard let self, self.candidateLabel.text == text else { return }
+              self.candidateLabel.isHidden = true
+          }
+      }
+
       private func syncPhrasesFromClipboard() {
           guard let clipboard = UIPasteboard.general.string,
                 clipboard.hasPrefix(phraseTransferPrefix) else {
-              candidateLabel.text = "アプリで「キーボードへ反映」を押してください"
-              candidateLabel.isHidden = false
+              showKeyboardNotice("アプリで「キーボードへ反映」を押してください")
               return
           }
           let json = String(clipboard.dropFirst(phraseTransferPrefix.count))
           guard let data = json.data(using: .utf8),
                 let imported = try? JSONDecoder().decode([String].self, from: data) else {
-              candidateLabel.text = "定型文データを読み取れません"
-              candidateLabel.isHidden = false
+              showKeyboardNotice("定型文データを読み取れません")
               return
           }
           phrases = imported.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
           savePhrases()
-          candidateLabel.text = "定型文を\(phrases.count)件同期しました"
-          candidateLabel.isHidden = false
+          showKeyboardNotice("定型文を\(phrases.count)件同期しました")
       }
 
       @objc private func editPhrase(_ recognizer: UILongPressGestureRecognizer) {
