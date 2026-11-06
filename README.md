@@ -34,3 +34,11 @@ This is an evolving prototype; successful GitHub compilation is not proof of cor
 ## Mozc dictionary integration
 
 During the unsigned-IPA workflow, a sparse checkout of the official [Mozc project](https://github.com/google/mozc) is used to import `src/data/dictionary_oss/dictionary00.txt` through `dictionary09.txt` into `KeyboardExtension/lexicon.tsv`. The importer selects a bounded set of low-cost entries to limit the keyboard extension's memory use and keeps the original sample dictionary readings for tests. Dictionary and third-party attribution is bundled. **This does not yet enable sentence conversion, context-aware segmentation, or native Mozc C++ conversion.**
+
+## v2.2.0 input fixes and conversion staging
+
+- The Japanese **゛小** key cycles small kana and voiced/semi-voiced alternatives where available (e.g. あ → ぁ → あ, つ → っ → づ → つ, は → ば → ぱ → は).
+- **、。** now inserts only one punctuation symbol on tap (、). Flick left/right produces 。, up produces ？, and down produces ！.
+- Long readings can now receive experimental multi-word suggestions from `MozcDictionarySegmenter.swift`, powered by the bundled Mozc dictionary data. These are locally ranked heuristics, **not Mozc's native converter**.
+- Regression tests in the IPA build cover kana variants, punctuation mappings and offline phrase segmentation.
+- Native Mozc C++ iOS feasibility is isolated in `.github/workflows/mozc-ios-engine-probe.yml`; it can be started manually and does not alter or gate the working IPA. Its existence does **not** imply that native Mozc has been compiled or embedded yet.
