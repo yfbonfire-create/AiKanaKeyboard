@@ -513,6 +513,11 @@ final class KeyboardViewController: UIInputViewController {
           for word in conversionDictionary[reading] ?? [] where !values.contains(word) {
               values.append(word)
           }
+          for segmented in MozcDictionarySegmenter.convert(
+              reading, dictionary: bundledDictionary, fallback: conversionDictionary
+          ) where !values.contains(segmented) {
+              values.append(segmented)
+          }
           if !values.contains(reading) { values.append(reading) }
           let katakana = reading.applyingTransform(.hiraganaToKatakana, reverse: false) ?? reading
           if katakana != reading && !values.contains(katakana) { values.append(katakana) }
@@ -647,6 +652,11 @@ final class KeyboardViewController: UIInputViewController {
           var values = bundledDictionary[settingsReading] ?? []
           for candidate in conversionDictionary[settingsReading] ?? [] where !values.contains(candidate) {
               values.append(candidate)
+          }
+          for segmented in MozcDictionarySegmenter.convert(
+              settingsReading, dictionary: bundledDictionary, fallback: conversionDictionary
+          ) where !values.contains(segmented) {
+              values.append(segmented)
           }
           if !values.contains(settingsReading) { values.append(settingsReading) }
           let katakana = settingsReading.applyingTransform(.hiraganaToKatakana, reverse: false) ?? settingsReading
