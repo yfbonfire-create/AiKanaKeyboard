@@ -14,7 +14,9 @@ ROOT = MOZC / "src" / "data" / "dictionary_oss"
 OUTPUT = Path("KeyboardExtension/lexicon.tsv")
 NOTICE = Path("KeyboardExtension/mozc-dictionary-notices.txt")
 MAX_KEYS = 100_000
-MAX_CANDIDATES = 6
+MAX_CANDIDATES = 12
+POPULAR_READINGS = 25_000
+OTHER_CANDIDATES = 4
 
 
 def main() -> None:
@@ -58,10 +60,14 @@ def main() -> None:
                 existing.setdefault(parts[0], []).append(parts[1])
 
     result: dict[str, list[str]] = {}
-    for reading, words in selected:
+    for rank, (reading, words) in enumerate(selected):
+        # Spend candidate budget on frequently used, low-cost readings.
+        # Keep the total dictionary size similar to the former 6-per-key
+        # export to avoid excessive memory use in the keyboard extension.
+        limit = MAX_CANDIDATES if rank < POPULAR_READINGS else OTHER_CANDIDATES
         result[reading] = [
             word for word, _ in sorted(words.items(), key=lambda item: (item[1], item[0]))
-        ][:MAX_CANDIDATES]
+        ][:limit]
     for reading, words in existing.items():
         for word in words:
             values = result.setdefault(reading, [])
