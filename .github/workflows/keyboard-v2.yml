@@ -11,6 +11,18 @@ jobs:
         uses: actions/checkout@v4
       - name: Install XcodeGen
         run: brew install xcodegen
+      - name: Fetch Mozc OSS dictionary sources
+        run: |
+          git clone --depth 1 --filter=blob:none --sparse https://github.com/google/mozc.git third_party/mozc
+          git -C third_party/mozc sparse-checkout set src/data/dictionary_oss LICENSE
+          test -f third_party/mozc/src/data/dictionary_oss/dictionary00.txt
+          test -f third_party/mozc/src/data/dictionary_oss/README.txt
+          test -f third_party/mozc/LICENSE
+      - name: Generate licensed offline Japanese dictionary
+        run: |
+          python3 scripts/import_mozc_dictionary.py
+          test -f KeyboardExtension/mozc-dictionary-notices.txt
+          test "$(wc -l < KeyboardExtension/lexicon.tsv)" -gt 10000
       - name: Prepare fresh identifiers
         run: |
           python3 - <<'PY'
