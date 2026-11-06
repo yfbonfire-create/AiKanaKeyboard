@@ -628,7 +628,7 @@ final class KeyboardViewController: UIInputViewController {
                   values.append(word)
               }
           }
-          return Array(values.prefix(12))
+          return Array(values.prefix(50))
       }
 
       private func candidates() -> [String] {
@@ -653,9 +653,10 @@ final class KeyboardViewController: UIInputViewController {
           let all = candidates()
           let normal = normalCandidates(for: composingText)
           let normalSet = Set(normal)
+          let sortedNormal = all.filter { normalSet.contains($0) }
           let synonyms = all.filter { !normalSet.contains($0) }
           let selected = all.indices.contains(candidateIndex) ? all[candidateIndex] : nil
-          candidateShelf.update(normal: normal, synonyms: synonyms, selected: selected)
+          candidateShelf.update(normal: sortedNormal, synonyms: synonyms, selected: selected)
       }
 
       private func commitCandidateText(_ selected: String) {
