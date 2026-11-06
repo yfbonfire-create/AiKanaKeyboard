@@ -612,41 +612,26 @@ final class KeyboardViewController: UIInputViewController {
       }
 
       private func refreshCandidates() {
-          compositionBar.arrangedSubviews.forEach {
-              compositionBar.removeArrangedSubview($0)
-              $0.removeFromSuperview()
+          guard !composingText.isEmpty else {
+              candidateShelf.update(normal: [], synonyms: [], selected: nil)
+              return
           }
-          guard !composingText.isEmpty else { return }
-          let options = candidates()
-          let normal = Set(normalCandidates(for: composingText))
-          for (index, candidate) in options.enumerated() {
-              let button = UIButton(type: .system)
-              let isSynonym = !normal.contains(candidate)
-              button.setTitle(isSynonym ? "類: " + candidate : candidate, for: .normal)
-              button.setTitleColor(.white, for: .normal)
-              button.titleLabel?.font = .systemFont(ofSize: 15)
-              button.backgroundColor = index == candidateIndex ? .systemBlue : .darkGray
-              button.layer.cornerRadius = 5
-              button.contentEdgeInsets = UIEdgeInsets(top: 5, left: 12, bottom: 5, right: 12)
-              button.tag = index
-              button.addTarget(self, action: #selector(commitCandidate(_:)), for: .touchUpInside)
-              compositionBar.addArrangedSubview(button)
-          }
-          if compositionBar.arrangedSubviews.indices.contains(candidateIndex) {
-              candidateScroll.scrollRectToVisible(compositionBar.arrangedSubviews[candidateIndex].frame, animated: false)
-          }
+          let all = candidates()
+          let normal = normalCandidates(for: composingText)
+          let normalSet = Set(normal)
+          let synonyms = all.filter { !normalSet.contains($0) }
+          let selected = all.indices.contains(candidateIndex) ? all[candidateIndex] : nil
+          candidateShelf.update(normal: normal, synonyms: synonyms, selected: selected)
       }
 
-      @objc private func commitCandidate(_ sender: UIButton) {
-          let options = candidates()
-          guard options.indices.contains(sender.tag) else { return }
-          let selected = options[sender.tag]
+      private func commitCandidateText(_ selected: String) {
+          guard !composingText.isEmpty, candidates().contains(selected) else { return }
           rememberConversion(selected)
           commitMarkedComposition(selected)
           composingText = ""
           candidateIndex = 0
           refreshCandidates()
-          if mode == .japanese { showKeyboard() }
+          if !keyboardIsCollapsed && mode == .japanese { showKeyboard() }
       }
 
       private func commitComposition() {
