@@ -165,6 +165,7 @@ final class KeyboardViewController: UIInputViewController {
           "ら": ["ら", "り", "る", "れ", "ろ"],
           "わ": ["わ", "を", "ん", "ー", "〜"]
       ]
+      private var utilityCandidates: [String] = []
       private let phraseKey = "AiKana.savedPhrases.v1"
       private var phrases: [String] = []
       private let defaultPhrases = ["お世話になっております。", "よろしくお願いいたします。", "後ほどご連絡いたします。"]
@@ -292,7 +293,7 @@ final class KeyboardViewController: UIInputViewController {
                                                 action: #selector(keyPressed(_:)),
                                                 for: .touchUpInside
                               )
-                              if mode == .japanese && (kana[key] != nil || key == "、。") {
+                              if mode == .japanese && (kana[key] != nil || key == "、。" || key == "⚙") {
                                   // A zero-delay press shows the four directions immediately,
                                   // unlike UIPanGestureRecognizer, which waits for movement.
                                   let flick = UILongPressGestureRecognizer(target: self, action: #selector(kanaFlick(_:)))
@@ -423,7 +424,7 @@ final class KeyboardViewController: UIInputViewController {
       @objc private func kanaFlick(_ gesture: UILongPressGestureRecognizer) {
           guard let button = gesture.view as? UIButton,
                 let key = button.currentTitle,
-                let options = key == "、。" ? KanaKeyBehavior.punctuationFlick : kana[key] else {
+                let options = key == "⚙" ? ["⚙", "日時", "貼付", "定型文", "⚙"] : (key == "、。" ? KanaKeyBehavior.punctuationFlick : kana[key]) else {
               hideFlickPreview()
               return
           }
@@ -450,7 +451,8 @@ final class KeyboardViewController: UIInputViewController {
               showFlickPreview(for: button, options: options, selected: index)
           case .ended:
               hideFlickPreview()
-              if key == "、。" { insertPunctuation(options[index]) }
+              if key == "⚙" { handleGearGesture(index) }
+              else if key == "、。" { insertPunctuation(options[index]) }
               else { appendKana(options[index]) }
           case .cancelled, .failed:
               hideFlickPreview()
@@ -529,6 +531,12 @@ final class KeyboardViewController: UIInputViewController {
 
                           case "戻る":
                               showKeyboard()
+
+                          case "⚙":
+                              handleGearGesture(0)
+
+                          case "日時":
+                              showDateTimeChoices()
 
                           case "＋登録":
                               promptPhrase(nil)
