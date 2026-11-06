@@ -13,6 +13,10 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
       private var composingText = ""
       private var hasActiveMarkedText = false
       private var candidateIndex = 0
+      private var cachedReading = ""
+      private var cachedNormal: [String] = []
+      private var cachedSynonyms: [String] = []
+      private var cachedAll: [String] = []
       private let learningKey = "AiKana.conversionLearning.v1"
       private var learnedCounts: [String: [String: Int]] = [:]
       private let bundledDictionary = AiKanaLexicon.load()
@@ -706,16 +710,21 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
 
       private func candidates() -> [String] {
           guard !composingText.isEmpty else { return [] }
+          if cachedReading == composingText { return cachedAll }
           let normal = normalCandidates(for: composingText)
           let synonyms = synonymCandidates(for: composingText, normal: normal)
           let scores = learnedCounts[composingText] ?? [:]
           let positions = Dictionary(uniqueKeysWithValues: normal.enumerated().map { ($0.element, $0.offset) })
-          let sorted = normal.sorted {
+          let sortedNormal = normal.sorted {
               let a = scores[$0] ?? 0
               let b = scores[$1] ?? 0
               return a == b ? (positions[$0] ?? 0) < (positions[$1] ?? 0) : a > b
           }
-          return sorted + synonyms
+          cachedReading = composingText
+          cachedNormal = sortedNormal
+          cachedSynonyms = synonyms
+          cachedAll = sortedNormal + synonyms
+          return cachedAll
       }
 
       private func refreshCandidates() {
@@ -728,12 +737,8 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
               return
           }
           let all = candidates()
-          let normal = normalCandidates(for: composingText)
-          let normalSet = Set(normal)
-          let sortedNormal = all.filter { normalSet.contains($0) }
-          let synonyms = all.filter { !normalSet.contains($0) }
           let selected = all.indices.contains(candidateIndex) ? all[candidateIndex] : nil
-          candidateShelf.update(normal: sortedNormal, synonyms: synonyms, selected: selected)
+          candidateShelf.update(normal: cachedNormal, synonyms: cachedSynonyms, selected: selected)
       }
 
       private func commitCandidateText(_ selected: String) {
@@ -775,6 +780,7 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
           counts[candidate] = min((counts[candidate] ?? 0) + 1, 10000)
           learnedCounts[composingText] = counts
           UserDefaults.standard.set(learnedCounts, forKey: learningKey)
+          cachedReading = ""
       }
 
       private func showPhrases() {
