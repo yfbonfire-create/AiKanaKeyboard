@@ -512,6 +512,9 @@ final class KeyboardViewController: UIInputViewController {
                           case "＋登録":
                               promptPhrase(nil)
 
+                          case "同期":
+                              syncPhrasesFromClipboard()
+
                           case "クリップボード":
                               commitComposition()
                               if let copied = UIPasteboard.general.string, !copied.isEmpty {
@@ -689,7 +692,7 @@ final class KeyboardViewController: UIInputViewController {
                               $0.removeFromSuperview()
                 }
 
-                addRow(["戻る", "クリップボード", "＋登録"])
+                addRow(["戻る", "同期", "クリップボード", "＋登録"])
                 for phrase in phrases { addRow([phrase]) }
       }
 
@@ -892,38 +895,40 @@ final class KeyboardViewController: UIInputViewController {
           refreshSettingsPanel()
           renderSettingsKeys()
       }
-      private let sharedPhraseSuite = "group.jp.aikana.keyboard.shared"
-
-      private func sharedPhraseDefaults() -> UserDefaults? {
-          guard FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: sharedPhraseSuite) != nil else {
-              return nil
-          }
-          return UserDefaults(suiteName: sharedPhraseSuite)
-      }
+      private let phraseTransferPrefix = "AIKANA_PHRASES_V1:"
 
       private func loadPhrases() {
-          if let shared = sharedPhraseDefaults(),
-             let stored = shared.stringArray(forKey: phraseKey) {
-              phrases = stored
-              return
-          }
-          // Migrate phrases saved by earlier builds into the shared App Group.
-          let legacy = UserDefaults.standard.stringArray(forKey: phraseKey) ?? defaultPhrases
-          phrases = legacy
-          sharedPhraseDefaults()?.set(legacy, forKey: phraseKey)
+          phrases = UserDefaults.standard.stringArray(forKey: phraseKey) ?? defaultPhrases
       }
 
       override func viewWillAppear(_ animated: Bool) {
           super.viewWillAppear(animated)
-          // Reload after returning from the host app's phrase manager.
           loadPhrases()
       }
 
       private func savePhrases() {
-          sharedPhraseDefaults()?.set(phrases, forKey: phraseKey)
-          // Keep a local copy for backward compatibility with older keyboard builds.
           UserDefaults.standard.set(phrases, forKey: phraseKey)
           showPhrases()
+      }
+
+      private func syncPhrasesFromClipboard() {
+          guard let clipboard = UIPasteboard.general.string,
+                clipboard.hasPrefix(phraseTransferPrefix) else {
+              candidateLabel.text = "アプリで「キーボードへ反映」を押してください"
+              candidateLabel.isHidden = false
+              return
+          }
+          let json = String(clipboard.dropFirst(phraseTransferPrefix.count))
+          guard let data = json.data(using: .utf8),
+                let imported = try? JSONDecoder().decode([String].self, from: data) else {
+              candidateLabel.text = "定型文データを読み取れません"
+              candidateLabel.isHidden = false
+              return
+          }
+          phrases = imported.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+          savePhrases()
+          candidateLabel.text = "定型文を\(phrases.count)件同期しました"
+          candidateLabel.isHidden = false
       }
 
       @objc private func editPhrase(_ recognizer: UILongPressGestureRecognizer) {
