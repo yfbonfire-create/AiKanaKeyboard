@@ -55,11 +55,17 @@ struct ContentView: View {
                 .padding(.vertical, 12)
 
                 if phrases.isEmpty {
-                    ContentUnavailableView(
-                        "定型文がありません",
-                        systemImage: "text.badge.plus",
-                        description: Text("右上の＋から定型文を追加できます")
-                    )
+                    VStack(spacing: 10) {
+                        Image(systemName: "text.badge.plus")
+                            .font(.system(size: 36))
+                            .foregroundColor(.secondary)
+                        Text("定型文がありません")
+                            .font(.headline)
+                        Text("右上の＋から定型文を追加できます")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     List {
                         ForEach(phrases.indices, id: \.self) { index in
