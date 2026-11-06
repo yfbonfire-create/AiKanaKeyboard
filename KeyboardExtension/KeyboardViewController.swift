@@ -250,6 +250,11 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
           keyboardStack.isHidden = collapsed
           candidateShelfHeight?.constant = collapsed ? 445 : 116
           keyboardHeight?.constant = collapsed ? 465 : 370
+          if !collapsed {
+              // Reopening always returns to the typing layout, including
+              // after showing date/time suggestions or the utility menu.
+              showKeyboard()
+          }
           view.layoutIfNeeded()
       }
 
