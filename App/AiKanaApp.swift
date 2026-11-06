@@ -1,15 +1,9 @@
 import SwiftUI
+import UIKit
 
 private enum PhraseStore {
-    static let suiteName = "group.jp.aikana.keyboard.shared"
     static let key = "AiKana.savedPhrases.v1"
-    static var defaults: UserDefaults? {
-        guard FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: suiteName) != nil else {
-            return nil
-        }
-        return UserDefaults(suiteName: suiteName)
-    }
-
+    static let transferPrefix = "AIKANA_PHRASES_V1:"
     static let defaultsList = [
         "お世話になっております。",
         "よろしくお願いいたします。",
@@ -17,11 +11,17 @@ private enum PhraseStore {
     ]
 
     static func load() -> [String] {
-        defaults?.stringArray(forKey: key) ?? defaultsList
+        UserDefaults.standard.stringArray(forKey: key) ?? defaultsList
     }
 
     static func save(_ phrases: [String]) {
-        defaults?.set(phrases, forKey: key)
+        UserDefaults.standard.set(phrases, forKey: key)
+    }
+
+    static func transferText(_ phrases: [String]) -> String? {
+        guard let data = try? JSONEncoder().encode(phrases),
+              let json = String(data: data, encoding: .utf8) else { return nil }
+        return transferPrefix + json
     }
 }
 
@@ -37,24 +37,38 @@ struct AiKanaApp: App {
 struct ContentView: View {
     @State private var phrases: [String] = PhraseStore.load()
     @State private var showingAddPhrase = false
+    @State private var showingSyncAlert = false
     @State private var newPhrase = ""
-    @State private var showingGroupWarning = PhraseStore.defaults == nil
 
     var body: some View {
         NavigationView {
             VStack(spacing: 0) {
-                HStack {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("定型文")
-                            .font(.title2.bold())
-                        Text("並べ替え・削除・追加ができます")
-                            .font(.caption)
+                VStack(spacing: 10) {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("定型文")
+                                .font(.title2.bold())
+                            Text("並べ替え・削除・追加ができます")
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                        }
+                        Spacer()
+                        Text("\\(phrases.count)件")
+                            .font(.subheadline.monospacedDigit())
                             .foregroundColor(.secondary)
                     }
-                    Spacer()
-                    Text("\(phrases.count)件")
-                        .font(.subheadline.monospacedDigit())
-                        .foregroundColor(.secondary)
+                    Button {
+                        if let text = PhraseStore.transferText(phrases) {
+                            UIPasteboard.general.string = text
+                            showingSyncAlert = true
+                        }
+                    } label: {
+                        Label("キーボードへ反映", systemImage: "arrowshape.turn.up.right")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 10)
+                    }
+                    .buttonStyle(.borderedProminent)
                 }
                 .padding(.horizontal)
                 .padding(.vertical, 12)
@@ -73,7 +87,7 @@ struct ContentView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     List {
-                        ForEach(phrases.indices, id: \.self) { index in
+                        ForEach(phrases.indices, id: \\.self) { index in
                             HStack(spacing: 12) {
                                 Text(String(format: "%02d", index + 1))
                                     .font(.caption.monospacedDigit())
@@ -90,13 +104,6 @@ struct ContentView: View {
                         .onDelete(perform: deletePhrases)
                     }
                     .listStyle(.plain)
-                }
-
-                if showingGroupWarning {
-                    Text("共有領域を利用できません。App Groupsの署名設定を確認してください。")
-                        .font(.caption)
-                        .foregroundColor(.orange)
-                        .padding(8)
                 }
             }
             .navigationTitle("AiKanaKeyboard")
@@ -122,6 +129,11 @@ struct ContentView: View {
             } message: {
                 Text("追加した定型文はキーボードの定型文一覧にも表示されます。")
             }
+            .alert("キーボードへの反映準備ができました", isPresented: $showingSyncAlert) {
+                Button("OK", role: .cancel) { }
+            } message: {
+                Text("AiKanaのキーボードを開き、「定型文」→「同期」をタップしてください。")
+            }
             .onAppear(perform: reloadPhrases)
         }
     }
@@ -145,11 +157,9 @@ struct ContentView: View {
 
     private func reloadPhrases() {
         phrases = PhraseStore.load()
-        showingGroupWarning = PhraseStore.defaults == nil
     }
 
     private func persist() {
         PhraseStore.save(phrases)
-        showingGroupWarning = PhraseStore.defaults == nil
     }
 }
