@@ -401,6 +401,7 @@ final class KeyboardViewController: UIInputViewController {
                               } else { textDocumentProxy.insertText(" ") }
 
                           case "改行", "return":
+                              commitComposition()
                               textDocumentProxy.insertText("\n")
 
                           case "定型文":
@@ -414,17 +415,20 @@ final class KeyboardViewController: UIInputViewController {
                               promptPhrase(nil)
 
                           case "クリップボード":
+                              commitComposition()
                               if let copied = UIPasteboard.general.string, !copied.isEmpty {
                                   textDocumentProxy.insertText(copied)
                               }
 
                           case "🌐":
+                              commitComposition()
                               advanceToNextInputMode()
 
                           case "゛小":
                               transformLastKana()
 
                           case "😊":
+                              commitComposition()
                               textDocumentProxy.insertText("😊")
 
                           default:
