@@ -3,7 +3,12 @@ import SwiftUI
 private enum PhraseStore {
     static let suiteName = "group.jp.aikana.keyboard.shared"
     static let key = "AiKana.savedPhrases.v1"
-    static let defaults = UserDefaults(suiteName: suiteName)
+    static var defaults: UserDefaults? {
+        guard FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: suiteName) != nil else {
+            return nil
+        }
+        return UserDefaults(suiteName: suiteName)
+    }
 
     static let defaultsList = [
         "お世話になっております。",
