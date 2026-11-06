@@ -316,10 +316,91 @@ final class KeyboardViewController: UIInputViewController {
                 keyboardStack.addArrangedSubview(row)
       }
 
+
+      private var flickPreview: UIView?
+      private var flickPreviewLabels: [UILabel] = []
+
+      // Draw a compact five-choice overlay in the same coordinate system as
+      // the keyboard. The popup never intercepts the original pan gesture.
+      private func showFlickPreview(for button: UIButton, options: [String], selected: Int) {
+          guard options.count == 5 else { return }
+          let popup: UIView
+          if let existing = flickPreview {
+              popup = existing
+          } else {
+              let created = UIView()
+              created.backgroundColor = UIColor(red: 0.09, green: 0.11, blue: 0.15, alpha: 0.95)
+              created.layer.cornerRadius = 13
+              created.layer.borderWidth = 1
+              created.layer.borderColor = UIColor(white: 0.6, alpha: 0.45).cgColor
+              created.layer.shadowColor = UIColor.black.cgColor
+              created.layer.shadowOpacity = 0.35
+              created.layer.shadowRadius = 7
+              created.isUserInteractionEnabled = false
+              view.addSubview(created)
+              flickPreview = created
+              flickPreviewLabels = (0..<5).map { _ in
+                  let label = UILabel()
+                  label.textAlignment = .center
+                  label.textColor = .white
+                  label.font = .systemFont(ofSize: 22, weight: .semibold)
+                  label.backgroundColor = UIColor(white: 0.25, alpha: 0.95)
+                  label.layer.cornerRadius = 8
+                  label.clipsToBounds = true
+                  created.addSubview(label)
+                  return label
+              }
+              popup = created
+          }
+
+          let keyFrame = button.convert(button.bounds, to: view)
+          let cell: CGFloat = 43
+          let gap: CGFloat = 3
+          let step = cell + gap
+          let width = step * 3 + gap
+          let height = width
+          let desiredX = keyFrame.midX - width / 2
+          let desiredY = keyFrame.midY - height / 2
+          popup.frame = CGRect(
+              x: max(2, min(desiredX, max(2, view.bounds.width - width - 2))),
+              y: max(2, min(desiredY, max(2, view.bounds.height - height - 2))),
+              width: width,
+              height: height
+          )
+          // Index mapping: center=0, left=1, up=2, right=3, down=4.
+          let positions: [CGPoint] = [
+              CGPoint(x: step, y: step),
+              CGPoint(x: 0, y: step),
+              CGPoint(x: step, y: 0),
+              CGPoint(x: step * 2, y: step),
+              CGPoint(x: step, y: step * 2)
+          ]
+          for index in 0..<5 {
+              let label = flickPreviewLabels[index]
+              label.frame = CGRect(origin: positions[index], size: CGSize(width: cell, height: cell))
+              label.text = options[index]
+              label.backgroundColor = index == selected
+                  ? UIColor.systemBlue
+                  : UIColor(white: 0.25, alpha: 0.95)
+              label.layer.borderWidth = index == selected ? 2 : 0
+              label.layer.borderColor = UIColor.white.cgColor
+          }
+          view.bringSubviewToFront(popup)
+      }
+
+      private func hideFlickPreview() {
+          flickPreview?.removeFromSuperview()
+          flickPreview = nil
+          flickPreviewLabels = []
+      }
+
       @objc private func kanaFlick(_ gesture: UIPanGestureRecognizer) {
           guard let button = gesture.view as? UIButton,
                 let key = button.currentTitle,
-                let options = key == "、。" ? KanaKeyBehavior.punctuationFlick : kana[key] else { return }
+                let options = key == "、。" ? KanaKeyBehavior.punctuationFlick : kana[key] else {
+              hideFlickPreview()
+              return
+          }
           let translation = gesture.translation(in: button)
           let index: Int
           if hypot(translation.x, translation.y) < flickThreshold {
@@ -331,20 +412,16 @@ final class KeyboardViewController: UIInputViewController {
           }
           switch gesture.state {
           case .began, .changed:
-              candidateLabel.text = options[index]
-              candidateLabel.isHidden = false
-              keyboardStack.alpha = 0.88
+              showFlickPreview(for: button, options: options, selected: index)
           case .ended:
-              candidateLabel.isHidden = true
-              keyboardStack.alpha = 1
+              hideFlickPreview()
               // The pan recognizer cancels the button's touchUpInside for a real flick.
               if index != 0 {
                   if key == "、。" { insertPunctuation(options[index]) }
                   else { appendKana(options[index]) }
               }
           case .cancelled, .failed:
-              candidateLabel.isHidden = true
-              keyboardStack.alpha = 1
+              hideFlickPreview()
           default: break
           }
       }
