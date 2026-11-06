@@ -26,7 +26,7 @@ jobs:
           test "$(wc -l < KeyboardExtension/lexicon.tsv)" -gt 10000
       - name: Test offline Mozc-dictionary phrase segmentation
         run: |
-          swiftc -O KeyboardExtension/MozcDictionarySegmenter.swift scripts/MozcSegmentationTests.swift -o /tmp/aikana-mozc-segmentation-tests
+          swiftc -parse-as-library -O KeyboardExtension/MozcDictionarySegmenter.swift scripts/MozcSegmentationTests.swift -o /tmp/aikana-mozc-segmentation-tests
           /tmp/aikana-mozc-segmentation-tests
       - name: Prepare selected iOS app icon
         run: |
