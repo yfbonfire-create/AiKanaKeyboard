@@ -11,6 +11,7 @@ final class KeyboardViewController: UIInputViewController {
       private let keyboardStack = UIStackView()
       private let candidateLabel = UILabel()
       private var composingText = ""
+      private var hasActiveMarkedText = false
       private var candidateIndex = 0
       private let learningKey = "AiKana.conversionLearning.v1"
       private var learnedCounts: [String: [String: Int]] = [:]
@@ -388,6 +389,7 @@ final class KeyboardViewController: UIInputViewController {
                               if !composingText.isEmpty {
                                   composingText.removeLast()
                                   candidateIndex = 0
+                                  updateMarkedComposition()
                                   refreshCandidates()
                               } else { textDocumentProxy.deleteBackward() }
 
@@ -432,9 +434,37 @@ final class KeyboardViewController: UIInputViewController {
       }
 
 
+      // Mirror in-progress kana at the host text cursor. UITextDocumentProxy
+      // ranges use UTF-16 offsets, so calculate the caret with NSString.length.
+      private func updateMarkedComposition() {
+          if composingText.isEmpty {
+              if hasActiveMarkedText {
+                  textDocumentProxy.setMarkedText("", selectedRange: NSRange(location: 0, length: 0))
+                  textDocumentProxy.unmarkText()
+                  hasActiveMarkedText = false
+              }
+              return
+          }
+          let length = (composingText as NSString).length
+          textDocumentProxy.setMarkedText(composingText, selectedRange: NSRange(location: length, length: 0))
+          hasActiveMarkedText = true
+      }
+
+      private func commitMarkedComposition(_ value: String) {
+          if hasActiveMarkedText {
+              let length = (value as NSString).length
+              textDocumentProxy.setMarkedText(value, selectedRange: NSRange(location: length, length: 0))
+              textDocumentProxy.unmarkText()
+              hasActiveMarkedText = false
+          } else if !value.isEmpty {
+              textDocumentProxy.insertText(value)
+          }
+      }
+
       private func appendKana(_ value: String) {
           composingText += value
           candidateIndex = 0
+          updateMarkedComposition()
           refreshCandidates()
       }
 
@@ -511,7 +541,7 @@ final class KeyboardViewController: UIInputViewController {
           guard options.indices.contains(sender.tag) else { return }
           let selected = options[sender.tag]
           rememberConversion(selected)
-          textDocumentProxy.insertText(selected)
+          commitMarkedComposition(selected)
           composingText = ""
           candidateIndex = 0
           refreshCandidates()
@@ -523,7 +553,9 @@ final class KeyboardViewController: UIInputViewController {
           if options.indices.contains(candidateIndex) {
               let selected = options[candidateIndex]
               rememberConversion(selected)
-              textDocumentProxy.insertText(selected)
+              commitMarkedComposition(selected)
+          } else {
+              commitMarkedComposition(composingText)
           }
           composingText = ""
           candidateIndex = 0
