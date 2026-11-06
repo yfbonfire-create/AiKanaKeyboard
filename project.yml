@@ -21,6 +21,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: jp.aikana.keyboard
         INFOPLIST_KEY_CFBundleDisplayName: AiKana Keyboard
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     dependencies:
       - target: AiKanaExtension
         embed: true
