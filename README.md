@@ -9,7 +9,7 @@ This repository builds an iOS host app and custom keyboard extension using Xcode
 - Learning of selected ordinary conversion candidates
 - Japanese kana flick, English and symbol modes
 - Inline composition display at the host text cursor using iOS marked-text support; choosing a candidate replaces and commits the marked reading
-- Phrase storage, editing and clipboard controls
+- Phrase manager in the host app with drag reordering, swipe deletion, adding, and explicit clipboard sync to the keyboard extension
 - **No cloud AI candidate requests, AI settings, or API/Secret entry in the iOS keyboard**
 
 ## Important accuracy limitation
@@ -21,7 +21,7 @@ This repository builds an iOS host app and custom keyboard extension using Xcode
 1. Open `.github/workflows/keyboard-v2.yml` under GitHub Actions.
 2. Select **Run workflow**.
 3. Download the unsigned IPA artifact from the successful run.
-4. Use AltStore and select **Keep App Extensions**. The keyboard extension needs signing as well as the host app.
+4. Use Sideloadly or another signer and **keep the keyboard extension**. Do not enable Remove App Extensions.
 
 Do not change the established bundle identifiers without checking available Apple App IDs.
 
@@ -42,3 +42,11 @@ During the unsigned-IPA workflow, a sparse checkout of the official [Mozc projec
 - Long readings can now receive experimental multi-word suggestions from `MozcDictionarySegmenter.swift`, powered by the bundled Mozc dictionary data. These are locally ranked heuristics, **not Mozc's native converter**.
 - Regression tests in the IPA build cover kana variants, punctuation mappings and offline phrase segmentation.
 - Native Mozc C++ iOS feasibility is isolated in `.github/workflows/mozc-ios-engine-probe.yml`; it can be started manually and does not alter or gate the working IPA. Its existence does **not** imply that native Mozc has been compiled or embedded yet.
+
+## Saved phrase manager
+
+The host app now includes a phrase list screen. Tap **Edit** to reorder with drag handles or delete rows with a swipe; use **+** to add phrases.
+
+To keep this compatible with free Apple ID sideloading, the host app and keyboard extension do not rely on the restricted App Groups entitlement. After changing the list, tap **キーボードへ反映** in the host app. Then open the AiKana keyboard, open **定型文**, and tap **同期**. The phrase list is transferred as a JSON payload through the system pasteboard after the user's explicit action. The extension stores its own local copy and keeps the saved order.
+
+This is a manual sync step; changes made in the host app do not appear in the keyboard until **同期** is tapped.
