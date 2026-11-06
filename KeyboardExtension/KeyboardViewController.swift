@@ -357,7 +357,7 @@ final class KeyboardViewController: UIInputViewController {
               ?? small.first(where: { $0.value == value })?.key
               ?? value
           var options = [base]
-          for dictionary in [voiced, semiVoiced, small] {
+          for dictionary in [small, voiced, semiVoiced] {
               if let variant = dictionary[base], !options.contains(variant) {
                   options.append(variant)
               }
