@@ -261,7 +261,7 @@ final class KeyboardViewController: UIInputViewController {
                           case .japanese:
                               addRow(["記号", "あ", "か", "さ", "⌫"])
                               addRow(["123", "た", "な", "は", "空白"])
-                              addRow(["ABC", "ま", "や", "ら", "改行"])
+                              addRow(["ABC", "ま", "や", "ら", composingText.isEmpty ? "改行" : "確定"])
                               addRow(["定型文", "゛小", "わ", "、。", "🌐"])
 
                           case .english:
@@ -391,6 +391,7 @@ final class KeyboardViewController: UIInputViewController {
                                   candidateIndex = 0
                                   updateMarkedComposition()
                                   refreshCandidates()
+                                  if mode == .japanese && composingText.isEmpty { showKeyboard() }
                               } else { textDocumentProxy.deleteBackward() }
 
                           case "空白", "space":
@@ -399,6 +400,9 @@ final class KeyboardViewController: UIInputViewController {
                                   candidateIndex = (candidateIndex + 1) % options.count
                                   refreshCandidates()
                               } else { textDocumentProxy.insertText(" ") }
+
+                          case "確定":
+                              commitComposition()
 
                           case "改行", "return":
                               commitComposition()
@@ -470,6 +474,7 @@ final class KeyboardViewController: UIInputViewController {
           candidateIndex = 0
           updateMarkedComposition()
           refreshCandidates()
+          if mode == .japanese { showKeyboard() }
       }
 
       // Exact-match conversion and offline synonyms share a candidate bar.
@@ -549,6 +554,7 @@ final class KeyboardViewController: UIInputViewController {
           composingText = ""
           candidateIndex = 0
           refreshCandidates()
+          if mode == .japanese { showKeyboard() }
       }
 
       private func commitComposition() {
@@ -564,6 +570,7 @@ final class KeyboardViewController: UIInputViewController {
           composingText = ""
           candidateIndex = 0
           refreshCandidates()
+          if mode == .japanese { showKeyboard() }
       }
 
       private func rememberConversion(_ candidate: String) {
