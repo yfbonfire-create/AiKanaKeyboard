@@ -2,6 +2,15 @@ name: Build AiKana Keyboard Fresh ID
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - 'App/**'
+      - 'KeyboardExtension/**'
+      - 'project.yml'
+      - 'scripts/**'
+      - '.github/workflows/keyboard-v2.yml'
 
 jobs:
   build:
