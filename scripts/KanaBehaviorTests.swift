@@ -21,6 +21,13 @@ struct KanaBehaviorTests {
         cycle("つ", ["っ", "づ", "つ"])
         cycle("や", ["ゃ", "や"])
         precondition(KanaKeyBehavior.punctuationFlick == ["、", "。", "？", "。", "！"])
+        precondition(KanaKeyBehavior.directionIndex(dx: 0, dy: 40) == 4, "Down flick incorrectly mapped")
+        precondition(KanaKeyBehavior.directionIndex(dx: 8, dy: 36) == 4, "Diagonal down incorrectly mapped")
+        precondition(KanaKeyBehavior.directionIndex(dx: 0, dy: -40) == 2, "Up flick incorrectly mapped")
+        precondition(KanaKeyBehavior.directionIndex(dx: -35, dy: 4) == 1, "Left flick incorrectly mapped")
+        precondition(KanaKeyBehavior.directionIndex(dx: 35, dy: 4) == 3, "Right flick incorrectly mapped")
+        precondition(KanaKeyBehavior.directionIndex(dx: 3, dy: 4) == 0, "Small movement should be a tap")
+
         print("Kana small/voiced cycling and punctuation smoke tests passed")
     }
 }
