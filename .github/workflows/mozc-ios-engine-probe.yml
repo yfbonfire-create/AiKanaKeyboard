@@ -32,7 +32,7 @@ jobs:
           git -C mozc-native fetch --depth 1 origin "$MOZC_REVISION"
           git -C mozc-native checkout --detach FETCH_HEAD
           git -C mozc-native rev-parse HEAD | tee mozc-revision.txt
-      - name: Stage bridge, version metadata and Apple toolchain
+      - name: Stage bridge, iOS metadata, OSS branding and Apple toolchain
         run: |
           cp native-mozc/aikana_mozc_bridge.* mozc-native/src/ios/
           python3 - <<'PY'
@@ -43,6 +43,12 @@ jobs:
           if text.count(needle) != 1:
               raise SystemExit('Unexpected upstream version rule')
           base.write_text(text.replace(needle, needle + '\n               ios = ["--target_platform=iOS"],'))
+          root = Path('mozc-native/src/BUILD.bazel')
+          text = root.read_text()
+          needle = 'ios = [\n            "MOZC_USE_MOZC_TESTING",\n        ],'
+          if text.count(needle) != 1:
+              raise SystemExit('Unexpected upstream iOS macro rule')
+          root.write_text(text.replace(needle, 'ios = [\n            "MOZC_USE_MOZC_TESTING",\n            "MOZC_BUILD",\n        ],'))
           module = Path('mozc-native/src/MODULE.bazel')
           text = module.read_text()
           needle = 'register_toolchains("@local_config_cc//:all")'
