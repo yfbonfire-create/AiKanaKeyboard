@@ -61,6 +61,7 @@ jobs:
           PY
           .build-tools/bin/python .ui-validation/native-app/prepare_native_app.py
           python3 .ui-validation/input-editing/prepare_interaction_ui_tests.py
+          python3 .ui-validation/input-editing/prepare_raw_commit_tests.py
           xcrun simctl list devices available -j > simulator-devices.json
           DEVICE_ID=$(python3 - <<'PY'
           import json
@@ -80,7 +81,9 @@ jobs:
             -configuration Debug -destination "platform=iOS Simulator,id=$DEVICE_ID" \
             -parallel-testing-enabled NO -derivedDataPath ui-build CODE_SIGNING_ALLOWED=NO test \
             2>&1 | tee "$GITHUB_WORKSPACE/native-ui-tests.log"
+          grep -q "RawCommitRegressionTests.*passed" "$GITHUB_WORKSPACE/native-ui-tests.log"
           echo UIKIT_INTERACTION_TESTS_PASS | tee -a "$GITHUB_WORKSPACE/native-ui-tests.log"
+          echo QUEUED_HOST_RAW_COMMIT_TESTS_PASS | tee -a "$GITHUB_WORKSPACE/native-ui-tests.log"
       - name: Checkout pinned Mozc and prepare integration
         run: |
           git init mozc-native
@@ -170,8 +173,8 @@ jobs:
           for folder, identifier in [(app, 'jp.aikana.keyboard.v2'), (ext, 'jp.aikana.keyboard.v2.extension')]:
               info = plistlib.loads((folder/'Info.plist').read_bytes())
               assert info['CFBundleIdentifier'] == identifier
-              assert info['CFBundleShortVersionString'] == '2.9.2'
-              assert info['CFBundleVersion'] == '16'
+              assert info['CFBundleShortVersionString'] == '2.9.3'
+              assert info['CFBundleVersion'] == '17'
           info = json.loads((ext/'build-info.json').read_text())
           assert hashlib.sha256((ext/'mozc.data').read_bytes()).hexdigest() == info['dictionary_sha256']
           assert (ext/'mozc.data').stat().st_size > 1_000_000
@@ -180,18 +183,20 @@ jobs:
           inputs = Path('native-input-tests.log').read_text()
           assert 'INPUT_EDITING_RULES_PASS' in inputs and 'TYPE_AHEAD_RULES_PASS' in inputs
           assert 'COMPACT_INTERACTION_PASS' in inputs
-          assert 'UIKIT_INTERACTION_TESTS_PASS' in Path('native-ui-tests.log').read_text()
-          print('NATIVE_ENGINE_LAYOUT_AND_SINGLE_TAP_INPUT_VERIFIED')
+          assert 'RAW_COMMIT_EXPLICIT_INSERT_PASS' in inputs
+          ui = Path('native-ui-tests.log').read_text()
+          assert 'UIKIT_INTERACTION_TESTS_PASS' in ui and 'QUEUED_HOST_RAW_COMMIT_TESTS_PASS' in ui
+          print('NATIVE_ENGINE_AND_EXPLICIT_SINGLE_TAP_RAW_COMMIT_VERIFIED')
           PY
           mkdir -p dist/Payload
           cp -R "$APP" dist/Payload/
-          (cd dist && zip -qry AiKanaKeyboard-2.9.2-native-Mozc-unsigned.ipa Payload)
-          unzip -t dist/AiKanaKeyboard-2.9.2-native-Mozc-unsigned.ipa
+          (cd dist && zip -qry AiKanaKeyboard-2.9.3-native-Mozc-unsigned.ipa Payload)
+          unzip -t dist/AiKanaKeyboard-2.9.3-native-Mozc-unsigned.ipa
           shasum -a 256 dist/*.ipa > dist/SHA256SUMS.txt
       - name: Upload native IPA
         uses: actions/upload-artifact@v4
         with:
-          name: AiKanaKeyboard-2.9.2-native-Mozc-unsigned-IPA
+          name: AiKanaKeyboard-2.9.3-native-Mozc-unsigned-IPA
           path: |
             dist/*.ipa
             dist/SHA256SUMS.txt
