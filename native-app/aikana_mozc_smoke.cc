@@ -16,6 +16,12 @@ std::vector<std::string> Convert(void* engine, const std::string& reading) {
   std::istringstream stream(std::string(buffer.data(), bytes));
   std::vector<std::string> result;
   for (std::string line; std::getline(stream, line);) result.push_back(line);
+  for (const auto& value : result) {
+    if (value.find("そのほかの文字種") != std::string::npos) {
+      std::cerr << "Navigation label exposed as input text\n";
+      std::exit(6);
+    }
+  }
   std::cout << reading << ": " << result.size() << " candidates";
   for (size_t i = 0; i < std::min<size_t>(result.size(), 8); ++i) std::cout << " | " << result[i];
   std::cout << '\n';
