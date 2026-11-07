@@ -39,26 +39,26 @@ insert = '''
 '''
 text = text.replace(anchor, anchor + insert)
 controller.write_text(text)
-# Apply AFTER native insertion so literal-only input bypasses both engine paths.
 runpy.run_path(str(root / 'input-editing/patch_keyboard.py'))['apply'](root)
+runpy.run_path(str(root / 'input-editing/patch_interaction.py'))['apply'](root)
 
 shelf = root / 'KeyboardExtension/AiKanaCandidateShelf.swift'
 text = shelf.read_text()
 text, count = re.subn(r'versionLabel.text = "AiKana [0-9.]+"',
-                     'versionLabel.text = "AiKana 2.9.1 | " + AiKanaNativeMozc.shared.displayStatus', text)
+                     'versionLabel.text = "AiKana 2.9.2 | " + AiKanaNativeMozc.shared.displayStatus', text)
 assert count == 1, 'Candidate version marker changed'
 anchor = '    func update(normal: [String], synonyms: [String], selected: String?) {'
 assert text.count(anchor) == 1
-text = text.replace(anchor, anchor + '\n        versionLabel.text = "AiKana 2.9.1 | " + AiKanaNativeMozc.shared.displayStatus')
+text = text.replace(anchor, anchor + '\n        versionLabel.text = "AiKana 2.9.2 | " + AiKanaNativeMozc.shared.displayStatus')
 text = text.replace('fullNormal = Array(normal.prefix(100))', 'fullNormal = Array(normal.prefix(240))')
 shelf.write_text(text)
 app = root / 'App/AiKanaApp.swift'
-text = re.sub(r'AiKanaKeyboard 2\.[0-9]+', 'AiKanaKeyboard 2.9.1', app.read_text())
+text = re.sub(r'AiKanaKeyboard 2\.[0-9]+', 'AiKanaKeyboard 2.9.2', app.read_text())
 app.write_text(text)
 
 project = yaml.safe_load((root / 'project.yml').read_text())
-project['settings']['base']['MARKETING_VERSION'] = '2.9.1'
-project['settings']['base']['CURRENT_PROJECT_VERSION'] = '15'
+project['settings']['base']['MARKETING_VERSION'] = '2.9.2'
+project['settings']['base']['CURRENT_PROJECT_VERSION'] = '16'
 project['targets']['AiKanaKeyboard']['settings']['base']['PRODUCT_BUNDLE_IDENTIFIER'] = 'jp.aikana.keyboard.v2'
 ext = project['targets']['AiKanaExtension']
 settings = ext['settings']['base']
@@ -75,6 +75,7 @@ ext['sources'] += [
     {'path': 'native-app/AiKanaNativeMozc.swift'},
     {'path': 'input-editing/AiKanaInputBehavior.swift'},
     {'path': 'input-editing/AiKanaTypeAhead.swift'},
+    {'path': 'input-editing/AiKanaKeyboardInteraction.swift'},
     {'path': 'NativeMozc/mozc.data', 'buildPhase': 'resources'},
     {'path': 'NativeMozc/NOTICE.txt', 'buildPhase': 'resources'},
     {'path': 'NativeMozc/build-info.json', 'buildPhase': 'resources'},
@@ -83,6 +84,7 @@ ext['sources'] += [
 source = controller.read_text()
 assert 'native.request(reading)' in source
 assert source.index('if AiKanaInputBehavior.isLiteralOnly(reading)') < source.index('let native = AiKanaNativeMozc.shared')
-assert 'case "無変換":' in source and 'textDocumentProxy.adjustTextPosition(byCharacterOffset: pair.cursorOffset)' in source
+assert 'case "無変換":' in source and 'editingProxy.adjustTextPosition(byCharacterOffset: pair.cursorOffset)' in source
+assert 'AiKanaKeyboardInteraction.action(identifier: sender.accessibilityIdentifier)' in source
 assert 'SWIFT_OBJC_BRIDGING_HEADER' in (root / 'project-native.json').read_text()
-print('Native 2.9.1/15 generated: predictive conversion, paired quotes/brackets and literal confirm')
+print('Native 2.9.2/16 generated: compact 4x5 layout and one-tap commit with predictive Mozc')
