@@ -274,76 +274,96 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
       }
 
       private func showKeyboard() {
-                keyboardStack.distribution = .fillEqually
-                keyboardStack.arrangedSubviews.forEach {
-                              keyboardStack.removeArrangedSubview($0)
-                              $0.removeFromSuperview()
-                }
+          keyboardStack.arrangedSubviews.forEach {
+              keyboardStack.removeArrangedSubview($0)
+              $0.removeFromSuperview()
+          }
+          if mode == .japanese {
+              // Four compact rows. The right action key occupies two rows.
+              keyboardStack.distribution = .fill
+              let first = makeKeyRow(["⚙", "あ", "か", "さ", "⌫"])
+              let second = makeKeyRow(["123", "た", "な", "は", "空白"])
+              keyboardStack.addArrangedSubview(first)
+              keyboardStack.addArrangedSubview(second)
+              let lower = UIStackView()
+              lower.axis = .horizontal
+              lower.spacing = 3
+              lower.distribution = .fill
+              let left = UIStackView()
+              left.axis = .vertical
+              left.distribution = .fillEqually
+              left.spacing = 3
+              left.addArrangedSubview(makeKeyRow(["ABC", "ま", "や", "ら"]))
+              left.addArrangedSubview(makeKeyRow(["定型文", "゛小", "わ", "、。"]))
+              let confirm = makeKey(composingText.isEmpty ? "改行" : "確定")
+              confirm.titleLabel?.font = .systemFont(ofSize: 20, weight: .semibold)
+              lower.addArrangedSubview(left)
+              lower.addArrangedSubview(confirm)
+              keyboardStack.addArrangedSubview(lower)
+              NSLayoutConstraint.activate([
+                  first.heightAnchor.constraint(equalTo: second.heightAnchor),
+                  lower.heightAnchor.constraint(equalTo: first.heightAnchor, multiplier: 2, constant: 3),
+                  confirm.widthAnchor.constraint(equalTo: first.arrangedSubviews[4].widthAnchor)
+              ])
+          } else {
+              keyboardStack.distribution = .fillEqually
+              switch mode {
+              case .english:
+                  addRow(Array("1234567890").map(String.init))
+                  addRow(Array(englishUppercase ? "QWERTYUIOP" : "qwertyuiop").map(String.init))
+                  addRow(Array(englishUppercase ? "ASDFGHJKL" : "asdfghjkl").map(String.init))
+                  addRow(Array(englishUppercase ? "ZXCVBNM" : "zxcvbnm").map(String.init))
+                  addRow(["あA", "⇧", "space", "⌫", "return"])
+              case .symbols:
+                  addRow(Array("1234567890").map(String.init))
+                  addRow(["@", "#", "¥", "&", "-", "+", "(", ")"])
+                  addRow(["*", "\"", ":", ";", "!", "?"])
+                  addRow(["あA", "ABC", "space", "⌫", "return"])
+              case .japanese: break
+              }
+          }
+      }
 
-                switch mode {
-                          case .japanese:
-                              addRow(["⚙", "あ", "か", "さ", "⌫"])
-                              addRow(["123", "た", "な", "は", "空白"])
-                              addRow(["ABC", "ま", "や", "ら", composingText.isEmpty ? "改行" : "確定"])
-                              addRow(["定型文", "゛小", "わ", "、。", "🌐"])
+      private func makeKey(_ key: String) -> AiKanaFlickButton {
+          let button = AiKanaFlickButton(type: .system)
+          button.setTitle(key, for: .normal)
+          button.titleLabel?.font = .systemFont(ofSize: key.count > 3 ? 13 : 21)
+          button.setTitleColor(.white, for: .normal)
+          button.backgroundColor = (key == "確定" || key == "改行")
+              ? UIColor.systemBlue
+              : UIColor(red: 0.15, green: 0.17, blue: 0.21, alpha: 1)
+          button.layer.cornerRadius = 6
+          if mode == .japanese, let options = kana[key] {
+              addDirectionalHints(to: button, options: options)
+          }
+          if mode == .japanese && (kana[key] != nil || key == "、。" || key == "⚙") {
+              button.onFlick = { [weak self, weak button] phase, translation in
+                  guard let self, let button else { return }
+                  self.processFlick(for: button, phase: phase, translation: translation)
+              }
+          } else {
+              button.addTarget(self, action: #selector(keyPressed(_:)), for: .touchUpInside)
+          }
+          if phrases.contains(key) {
+              let hold = UILongPressGestureRecognizer(target: self, action: #selector(editPhrase(_:)))
+              button.addGestureRecognizer(hold)
+          }
+          return button
+      }
 
-                          case .english:
-                              addRow(Array("1234567890").map(String.init))
-                              addRow(Array(englishUppercase ? "QWERTYUIOP" : "qwertyuiop").map(String.init))
-                              addRow(Array(englishUppercase ? "ASDFGHJKL" : "asdfghjkl").map(String.init))
-                              addRow(Array(englishUppercase ? "ZXCVBNM" : "zxcvbnm").map(String.init))
-                              addRow(["あA", "⇧", "space", "⌫", "return"])
-
-                          case .symbols:
-                              addRow(Array("1234567890").map(String.init))
-                              addRow(["@", "#", "¥", "&", "-", "+", "(", ")"])
-                              addRow(["*", "\"", ":", ";", "!", "?"])
-                              addRow(["あA", "ABC", "space", "⌫", "return"])
-                }
+      private func makeKeyRow(_ keys: [String]) -> UIStackView {
+          let row = UIStackView()
+          row.axis = .horizontal
+          row.spacing = 3
+          row.distribution = .fillEqually
+          for key in keys {
+              row.addArrangedSubview(makeKey(key))
+          }
+          return row
       }
 
       private func addRow(_ keys: [String]) {
-                let row = UIStackView()
-                row.axis = .horizontal
-                row.spacing = 3
-                row.distribution = .fillEqually
-
-                for key in keys {
-                              let button = UIButton(type: .system)
-                              button.setTitle(key, for: .normal)
-                              button.titleLabel?.font = .systemFont(
-                                                ofSize: key.count > 3 ? 15 : 24
-                              )
-                              button.setTitleColor(.white, for: .normal)
-                              button.backgroundColor = (key == "確定")
-                                  ? UIColor.systemBlue
-                                  : UIColor(red: 0.15, green: 0.17, blue: 0.21, alpha: 1)
-                              button.layer.cornerRadius = 7
-                              if mode == .japanese, let options = kana[key] {
-                                  addDirectionalHints(to: button, options: options)
-                              }
-                              button.addTarget(
-                                                self,
-                                                action: #selector(keyPressed(_:)),
-                                                for: .touchUpInside
-                              )
-                              if mode == .japanese && (kana[key] != nil || key == "、。" || key == "⚙") {
-                                  // A zero-delay press shows the four directions immediately,
-                                  // unlike UIPanGestureRecognizer, which waits for movement.
-                                  let flick = UILongPressGestureRecognizer(target: self, action: #selector(kanaFlick(_:)))
-                                  flick.minimumPressDuration = 0
-                                  flick.allowableMovement = 1000
-                                  flick.cancelsTouchesInView = true
-                                  button.addGestureRecognizer(flick)
-                              }
-                              if phrases.contains(key) {
-                                  let hold = UILongPressGestureRecognizer(target: self, action: #selector(editPhrase(_:)))
-                                  button.addGestureRecognizer(hold)
-                              }
-                              row.addArrangedSubview(button)
-                }
-
-                keyboardStack.addArrangedSubview(row)
+          keyboardStack.addArrangedSubview(makeKeyRow(keys))
       }
 
 
