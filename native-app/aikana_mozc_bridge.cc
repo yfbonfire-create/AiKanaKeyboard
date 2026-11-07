@@ -1,4 +1,5 @@
 #include "ios/aikana_mozc_bridge.h"
+#include <algorithm>
 #include <cstdint>
 #include <cstring>
 #include <memory>
@@ -15,7 +16,7 @@
 
 namespace {
 thread_local std::string last_error;
-constexpr size_t kMaxCandidates = 160;
+constexpr size_t kMaxCandidates = 240;
 struct Handle {
   std::unique_ptr<mozc::SessionHandler> session;
   uint64_t id = 0;
@@ -44,7 +45,7 @@ void Append(const std::string& value, std::vector<std::string>* values,
 }
 
 // Conversion windows describe the focused segment, not necessarily the whole
-// reading. Keep the other segments on BOTH sides when exporting alternatives.
+// reading. Preserve BOTH surrounding segments when exporting alternatives.
 void Collect(const mozc::commands::Output& output, bool conversion,
              std::vector<std::string>* values,
              std::unordered_set<std::string>* seen) {
@@ -66,7 +67,6 @@ void Collect(const mozc::commands::Output& output, bool conversion,
     prefix.clear();
     suffix.clear();
   } else if (!found_focus) {
-    // Do not replace a full sentence with an unidentified segment.
     return;
   }
   if (output.has_all_candidate_words() &&
@@ -74,8 +74,7 @@ void Collect(const mozc::commands::Output& output, bool conversion,
     for (const auto& candidate : output.all_candidate_words().candidates()) {
       if (candidate.has_id()) Append(prefix + candidate.value() + suffix, values, seen);
     }
-    // CandidateWindow also contains navigation/menu items (e.g. additional
-    // character types). Do not mix its labels into the actual candidate list.
+    // Do not export CandidateWindow navigation/character-type menu labels.
     return;
   }
   if (output.has_candidate_window()) {
@@ -83,6 +82,53 @@ void Collect(const mozc::commands::Output& output, bool conversion,
       if (candidate.has_id()) Append(prefix + candidate.value() + suffix, values, seen);
     }
   }
+}
+
+void CollectPrediction(const mozc::commands::Output& output,
+                       const std::string& reading,
+                       std::vector<std::string>* predictions,
+                       std::unordered_set<std::string>* prediction_seen,
+                       std::vector<std::string>* completions,
+                       std::unordered_set<std::string>* completion_seen) {
+  if (!output.has_all_candidate_words()) {
+    Collect(output, false, predictions, prediction_seen);
+    return;
+  }
+  for (const auto& candidate : output.all_candidate_words().candidates()) {
+    if (!candidate.has_id()) continue;
+    const auto& key = candidate.key();
+    // Partial-submission candidates cannot replace the entire marked reading.
+    if (!key.empty() && key.size() < reading.size()) continue;
+    Append(candidate.value(), predictions, prediction_seen);
+    if (key.size() > reading.size() && key.compare(0, reading.size(), reading) == 0) {
+      Append(candidate.value(), completions, completion_seen);
+    }
+  }
+}
+
+bool SetReading(Handle* h, const char* reading, mozc::commands::Command* command) {
+  command->Clear();
+  auto* input = command->mutable_input();
+  input->set_type(mozc::commands::Input::SEND_COMMAND);
+  input->mutable_command()->set_type(mozc::commands::SessionCommand::RESET_CONTEXT);
+  if (!Evaluate(h, command)) return false;
+  command->Clear();
+  input = command->mutable_input();
+  input->set_type(mozc::commands::Input::SEND_COMMAND);
+  auto* update = input->mutable_command();
+  update->set_type(mozc::commands::SessionCommand::UPDATE_COMPOSITION);
+  auto* event = update->add_composition_events();
+  event->set_composition_string(reading);
+  event->set_probability(1.0);
+  return Evaluate(h, command);
+}
+
+bool SendSpecial(Handle* h, mozc::commands::KeyEvent::SpecialKey key,
+                 mozc::commands::Command* command) {
+  command->Clear();
+  command->mutable_input()->set_type(mozc::commands::Input::SEND_KEY);
+  command->mutable_input()->mutable_key()->set_special_key(key);
+  return Evaluate(h, command);
 }
 }  // namespace
 
@@ -99,15 +145,9 @@ extern "C" void* aikana_mozc_create(const char* data_path,
   }
   mozc::SystemUtil::SetUserProfileDirectory(profile_path);
   auto data = mozc::DataManager::CreateFromFile(data_path);
-  if (!data.ok()) {
-    last_error = data.status().ToString();
-    return nullptr;
-  }
+  if (!data.ok()) { last_error = data.status().ToString(); return nullptr; }
   auto engine = mozc::Engine::CreateEngine(*std::move(data));
-  if (!engine.ok()) {
-    last_error = engine.status().ToString();
-    return nullptr;
-  }
+  if (!engine.ok()) { last_error = engine.status().ToString(); return nullptr; }
   auto h = std::make_unique<Handle>();
   h->session = std::make_unique<mozc::SessionHandler>(*std::move(engine));
   mozc::commands::Command command;
@@ -117,6 +157,8 @@ extern "C" void* aikana_mozc_create(const char* data_path,
   config->set_session_keymap(mozc::config::Config::MOBILE);
   config->set_use_kana_modifier_insensitive_conversion(true);
   config->set_space_character_form(mozc::config::Config::FUNDAMENTAL_HALF_WIDTH);
+  config->set_suggestions_size(9);
+  config->set_use_realtime_conversion(true);
   if (!Evaluate(h.get(), &command)) return nullptr;
   command.Clear();
   input = command.mutable_input();
@@ -126,8 +168,7 @@ extern "C" void* aikana_mozc_create(const char* data_path,
   request->set_zero_query_suggestion(false);
   request->set_auto_partial_suggestion(false);
   request->set_kana_modifier_insensitive_conversion(true);
-  request->set_special_romanji_table(
-      mozc::commands::Request::FLICK_TO_HIRAGANA_INTUITIVE);
+  request->set_special_romanji_table(mozc::commands::Request::FLICK_TO_HIRAGANA_INTUITIVE);
   if (!Evaluate(h.get(), &command)) return nullptr;
   command.Clear();
   command.mutable_input()->set_type(mozc::commands::Input::CREATE_SESSION);
@@ -149,29 +190,38 @@ extern "C" size_t aikana_mozc_candidates(void* raw, const char* reading,
   if (!length || length > 1024) return 0;
   auto* h = static_cast<Handle*>(raw);
   mozc::commands::Command command;
-  auto* input = command.mutable_input();
-  input->set_type(mozc::commands::Input::SEND_COMMAND);
-  input->mutable_command()->set_type(mozc::commands::SessionCommand::RESET_CONTEXT);
-  if (!Evaluate(h, &command)) return 0;
-  command.Clear();
-  input = command.mutable_input();
-  input->set_type(mozc::commands::Input::SEND_COMMAND);
-  auto* update = input->mutable_command();
-  update->set_type(mozc::commands::SessionCommand::UPDATE_COMPOSITION);
-  auto* event = update->add_composition_events();
-  event->set_composition_string(reading);
-  event->set_probability(1.0);
-  if (!Evaluate(h, &command)) return 0;
+  if (!SetReading(h, reading, &command)) return 0;
+  const mozc::commands::Output suggestion = command.output();
+
+  // Mobile TAB is PredictAndConvert. Explicitly request the full prediction
+  // operation instead of relying only on the small passive suggestion list.
+  if (!SendSpecial(h, mozc::commands::KeyEvent::TAB, &command)) return 0;
   const mozc::commands::Output prediction = command.output();
-  command.Clear();
-  input = command.mutable_input();
-  input->set_type(mozc::commands::Input::SEND_KEY);
-  input->mutable_key()->set_special_key(mozc::commands::KeyEvent::SPACE);
-  if (!Evaluate(h, &command)) return 0;
+  // Start again for exact conversion; SPACE after prediction would cycle it.
+  if (!SetReading(h, reading, &command) ||
+      !SendSpecial(h, mozc::commands::KeyEvent::SPACE, &command)) return 0;
+  const mozc::commands::Output conversion = command.output();
+
+  std::vector<std::string> exact, predicted, completions;
+  std::unordered_set<std::string> exact_seen, predicted_seen, completion_seen;
+  Collect(conversion, true, &exact, &exact_seen);
+  CollectPrediction(prediction, reading, &predicted, &predicted_seen,
+                    &completions, &completion_seen);
+  CollectPrediction(suggestion, reading, &predicted, &predicted_seen,
+                    &completions, &completion_seen);
   std::vector<std::string> values;
   std::unordered_set<std::string> seen;
-  Collect(command.output(), true, &values, &seen);
-  Collect(prediction, false, &values, &seen);
+  // Confirm still defaults to the best exact conversion. Continuations remain
+  // easy to tap near the front, rather than being starved by hundreds of homonyms.
+  if (!exact.empty()) Append(exact.front(), &values, &seen);
+  for (size_t i = 0; i < std::min<size_t>(8, completions.size()); ++i)
+    Append(completions[i], &values, &seen);
+  for (size_t i = 0; i < std::min<size_t>(6, predicted.size()); ++i)
+    Append(predicted[i], &values, &seen);
+  for (size_t i = 0; i < std::max(exact.size(), predicted.size()); ++i) {
+    if (i < exact.size()) Append(exact[i], &values, &seen);
+    if (i < predicted.size()) Append(predicted[i], &values, &seen);
+  }
   size_t written = 0;
   for (const auto& value : values) {
     const size_t needed = value.size() + (written ? 1 : 0);
