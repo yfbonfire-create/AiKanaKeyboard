@@ -174,6 +174,45 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
       private var phrases: [String] = []
       private let defaultPhrases = ["お世話になっております。", "よろしくお願いいたします。", "後ほどご連絡いたします。"]
       private let flickThreshold: CGFloat = 17
+      private var backspaceRepeatTimer: Timer?
+
+      private func deleteOneCharacter(refreshLayout: Bool = true) {
+          if !composingText.isEmpty {
+              composingText.removeLast()
+              candidateIndex = 0
+              updateMarkedComposition()
+              refreshCandidates()
+              if refreshLayout && mode == .japanese { showKeyboard() }
+          } else {
+              textDocumentProxy.deleteBackward()
+          }
+      }
+
+      @objc private func repeatBackspace(_ recognizer: UILongPressGestureRecognizer) {
+          switch recognizer.state {
+          case .began:
+              backspaceRepeatTimer?.invalidate()
+              deleteOneCharacter(refreshLayout: false)
+              backspaceRepeatTimer = Timer.scheduledTimer(withTimeInterval: 0.085, repeats: true) { [weak self] _ in
+                  self?.deleteOneCharacter(refreshLayout: false)
+              }
+          case .ended, .cancelled, .failed:
+              backspaceRepeatTimer?.invalidate()
+              backspaceRepeatTimer = nil
+              if mode == .japanese { showKeyboard() }
+          default: break
+          }
+      }
+
+      private func modifierKeyTitle() -> String {
+          guard let last = composingText.last ?? textDocumentProxy.documentContextBeforeInput?.last else { return "゛小" }
+          let letter = String(last)
+          if small[letter] != nil || small.values.contains(letter) { return "小" }
+          if semiVoiced[letter] != nil || semiVoiced.values.contains(letter) { return "゜" }
+          if voiced[letter] != nil || voiced.values.contains(letter) { return "゛" }
+          return "゛小"
+      }
+
       private let voiced: [String: String] = [
           "か":"が","き":"ぎ","く":"ぐ","け":"げ","こ":"ご",
           "さ":"ざ","し":"じ","す":"ず","せ":"ぜ","そ":"ぞ",
