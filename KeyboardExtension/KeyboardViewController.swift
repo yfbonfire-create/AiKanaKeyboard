@@ -485,14 +485,11 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
               hideFlickPreview()
               return
           }
-          let index: Int
-          if hypot(translation.x, translation.y) < flickThreshold {
-              index = 0
-          } else if abs(translation.x) > abs(translation.y) {
-              index = translation.x < 0 ? 1 : 3
-          } else {
-              index = translation.y < 0 ? 2 : 4
-          }
+          let index = KanaKeyBehavior.directionIndex(
+              dx: Double(translation.x),
+              dy: Double(translation.y),
+              threshold: Double(flickThreshold)
+          )
           switch phase {
           case .began, .changed:
               showFlickPreview(for: button, options: options, selected: index)
