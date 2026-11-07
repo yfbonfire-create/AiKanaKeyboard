@@ -514,7 +514,7 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
           }
           keyboardStack.distribution = .fillEqually
           addRow(["戻る", "定型文", "日時"])
-          addRow(["クリップボード", "ABC", "123"])
+          addRow(["クリップボード", "診断", "ABC", "123"])
       }
 
       private func showDateTimeChoices() {
@@ -614,6 +614,13 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
 
                           case "日時":
                               showDateTimeChoices()
+                          
+                          case "診断":
+                              let normal = composingText.isEmpty ? 0 : normalCandidates(for: composingText).count
+                              let synonyms = composingText.isEmpty ? 0 :
+                                  synonymCandidates(for: composingText, normal: normalCandidates(for: composingText)).count
+                              showKeyboardNotice("2.6 | 辞書\(bundledDictionary.count)語 | 変換\(normal) | 類語\(synonyms)")
+                              showKeyboard()
 
                           case "＋登録":
                               promptPhrase(nil)
