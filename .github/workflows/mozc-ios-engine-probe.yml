@@ -1,26 +1,58 @@
-name: Probe native Mozc engine for iOS
+name: Probe Mozc iOS engine and AiKana C bridge
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - native-mozc/**
+      - .github/workflows/mozc-ios-engine-probe.yml
 
 jobs:
-  native-mozc-ios-probe:
+  native-mozc:
     runs-on: macos-latest
     timeout-minutes: 45
     steps:
+      - uses: actions/checkout@v4
       - name: Install Bazelisk
         run: brew install bazelisk
-      - name: Checkout upstream Mozc for native iOS conversion experiment
+      - name: Checkout official Mozc
         run: git clone --depth 1 https://github.com/google/mozc.git mozc-native
-      - name: Check Bazel engine target for iOS arm64
+      - name: Stage AiKana C bridge into upstream Bazel package
+        run: |
+          cp native-mozc/aikana_mozc_bridge.* mozc-native/src/ios/
+          cat >> mozc-native/src/ios/BUILD.bazel <<'BUILD'
+          mozc_cc_library(
+              name = "aikana_bridge",
+              srcs = ["aikana_mozc_bridge.cc"],
+              hdrs = ["aikana_mozc_bridge.h"],
+              deps = [
+                  ":ios_engine",
+                  "//protocol:commands_cc_proto",
+              ],
+          )
+          BUILD
+      - name: Build official iOS API and AiKana bridge (macOS compile probe)
         run: |
           set -o pipefail
           cd mozc-native/src
-          bazelisk build --config=macos_env --define=TARGET=ios --ios_multi_cpus=arm64 --compilation_mode=opt --verbose_failures //engine:oss_engine_factory 2>&1 | tee "$GITHUB_WORKSPACE/mozc-ios-native-build.log"
-      - name: Preserve build diagnostics
+          bazelisk build --config=macos_env --define=TARGET=ios --compilation_mode=opt \
+            --verbose_failures //ios:ios_engine //ios:aikana_bridge 2>&1 | tee "$GITHUB_WORKSPACE/mozc-host-bridge.log"
+      - name: Probe iPhone arm64 cross-compilation
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          cd mozc-native/src
+          bazelisk build --config=macos_env --define=TARGET=ios \
+            --ios_multi_cpus=arm64 --compilation_mode=opt \
+            --verbose_failures //ios:aikana_bridge 2>&1 | tee "$GITHUB_WORKSPACE/mozc-iphone-arm64.log"
+      - name: Upload logs and compiled bridge for analysis
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: mozc-ios-native-build-diagnostics
-          path: mozc-ios-native-build.log
+          name: mozc-native-ios-bridge-diagnostics
+          path: |
+            mozc-host-bridge.log
+            mozc-iphone-arm64.log
           if-no-files-found: ignore
