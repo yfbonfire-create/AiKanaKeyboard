@@ -634,13 +634,7 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
                               showKeyboard()
 
                           case "⌫":
-                              if !composingText.isEmpty {
-                                  composingText.removeLast()
-                                  candidateIndex = 0
-                                  updateMarkedComposition()
-                                  refreshCandidates()
-                                  if mode == .japanese && composingText.isEmpty { showKeyboard() }
-                              } else { textDocumentProxy.deleteBackward() }
+                              deleteOneCharacter()
 
                           case "空白", "space":
                               if mode == .japanese && !composingText.isEmpty {
@@ -695,7 +689,7 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
                           case "、。":
                               insertPunctuation("、")
 
-                          case "゛小":
+                          case "゛小", "小", "゛", "゜":
                               transformLastKana()
 
                           case "😊":
