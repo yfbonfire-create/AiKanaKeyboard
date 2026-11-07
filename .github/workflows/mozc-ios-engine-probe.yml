@@ -1,58 +1,111 @@
-name: Probe Mozc iOS engine and AiKana C bridge
+name: Verify native Mozc engine for AiKana
 
 on:
   workflow_dispatch:
   push:
-    branches:
-      - main
+    branches: [main]
     paths:
-      - native-mozc/**
-      - .github/workflows/mozc-ios-engine-probe.yml
+      - 'native-mozc/**'
+      - '.github/workflows/mozc-ios-engine-probe.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-mozc-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   native-mozc:
     runs-on: macos-latest
     timeout-minutes: 45
+    env:
+      MOZC_REVISION: c4ed4683fb400b240e81d0a3895d024e3e21325e
     steps:
       - uses: actions/checkout@v4
       - name: Install Bazelisk
         run: brew install bazelisk
-      - name: Checkout official Mozc
-        run: git clone --depth 1 https://github.com/google/mozc.git mozc-native
-      - name: Stage AiKana C bridge into upstream Bazel package
+      - name: Checkout pinned official Mozc
+        run: |
+          git init mozc-native
+          git -C mozc-native remote add origin https://github.com/google/mozc.git
+          git -C mozc-native fetch --depth 1 origin "$MOZC_REVISION"
+          git -C mozc-native checkout --detach FETCH_HEAD
+          git -C mozc-native rev-parse HEAD | tee mozc-revision.txt
+      - name: Stage bridge and missing iOS version metadata
         run: |
           cp native-mozc/aikana_mozc_bridge.* mozc-native/src/ios/
+          python3 - <<'PY'
+          from pathlib import Path
+          base = Path('mozc-native/src/base/BUILD.bazel')
+          text = base.read_text()
+          needle = 'android = ["--target_platform=Android"],'
+          if text.count(needle) != 1:
+              raise SystemExit('Unexpected upstream version rule; refusing an unchecked patch')
+          text = text.replace(needle, needle + '\n               ios = ["--target_platform=iOS"],')
+          base.write_text(text)
+          PY
           cat >> mozc-native/src/ios/BUILD.bazel <<'BUILD'
           mozc_cc_library(
               name = "aikana_bridge",
               srcs = ["aikana_mozc_bridge.cc"],
               hdrs = ["aikana_mozc_bridge.h"],
-              deps = [
-                  ":ios_engine",
-                  "//protocol:commands_cc_proto",
+              deps = [":ios_engine", "//protocol:commands_cc_proto"],
+          )
+          platform(
+              name = "aikana_ios_arm64",
+              constraint_values = [
+                  "@platforms//os:ios",
+                  "@platforms//cpu:aarch64",
+                  "@build_bazel_apple_support//constraints:apple",
+                  "@build_bazel_apple_support//constraints:device",
               ],
           )
           BUILD
-      - name: Build official iOS API and AiKana bridge (macOS compile probe)
+      - name: Compile bridge and test official iOS engine on macOS
         run: |
-          set -o pipefail
+          set -euo pipefail
           cd mozc-native/src
-          bazelisk build --config=macos_env --define=TARGET=ios --compilation_mode=opt \
-            --verbose_failures //ios:ios_engine //ios:aikana_bridge 2>&1 | tee "$GITHUB_WORKSPACE/mozc-host-bridge.log"
-      - name: Probe iPhone arm64 cross-compilation
-        continue-on-error: true
+          bazelisk build --config=oss_macos -c opt --jobs=3 \
+            --verbose_failures //ios:ios_engine //ios:aikana_bridge \
+            2>&1 | tee "$GITHUB_WORKSPACE/mozc-host-bridge.log"
+          bazelisk test --config=oss_macos -c opt --jobs=3 \
+            --test_output=errors //ios:ios_engine_test \
+            2>&1 | tee "$GITHUB_WORKSPACE/mozc-host-tests.log"
+      - name: Cross-compile bridge for iPhone arm64
         run: |
-          set -o pipefail
+          set -euo pipefail
           cd mozc-native/src
-          bazelisk build --config=macos_env --define=TARGET=ios \
-            --ios_multi_cpus=arm64 --compilation_mode=opt \
-            --verbose_failures //ios:aikana_bridge 2>&1 | tee "$GITHUB_WORKSPACE/mozc-iphone-arm64.log"
-      - name: Upload logs and compiled bridge for analysis
+          # TARGET controls Mozc's source selections; --platforms controls the
+          # real compiler target. --ios_multi_cpus alone is NOT sufficient for cc_library.
+          bazelisk build --noenable_platform_specific_config --config=compiler_gcc_like \
+            --define=TARGET=ios --platforms=//ios:aikana_ios_arm64 \
+            --apple_platform_type=ios --cpu=ios_arm64 --ios_minimum_os=16.0 \
+            -c opt --jobs=3 --verbose_failures //ios:aikana_bridge \
+            2>&1 | tee "$GITHUB_WORKSPACE/mozc-iphone-arm64.log"
+          mkdir -p "$GITHUB_WORKSPACE/native-results"
+          cp bazel-bin/ios/libaikana_bridge.a "$GITHUB_WORKSPACE/native-results/"
+          xcrun otool -l bazel-bin/ios/libaikana_bridge.a > "$GITHUB_WORKSPACE/native-results/bridge-load-commands.txt"
+          python3 - <<'PY'
+          import os, re
+          from pathlib import Path
+          report = Path(os.environ['GITHUB_WORKSPACE']) / 'native-results/bridge-load-commands.txt'
+          text = report.read_text()
+          if not re.search(r'platform\s+(?:2|IOS)\b', text, re.I):
+              raise SystemExit('Bridge did not contain a verified iOS platform load command')
+          if re.search(r'platform\s+(?:1|MACOS)\b', text, re.I):
+              raise SystemExit('macOS object found in alleged iPhone archive')
+          PY
+          printf '%s\n' 'Bridge archive only; transitive libraries, mozc.data and Swift linking are not yet included.' > "$GITHUB_WORKSPACE/native-results/README.txt"
+      - name: Preserve actual build results and diagnostics
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: mozc-native-ios-bridge-diagnostics
           path: |
+            mozc-revision.txt
             mozc-host-bridge.log
+            mozc-host-tests.log
             mozc-iphone-arm64.log
-          if-no-files-found: ignore
+            native-results/
+          if-no-files-found: warn
