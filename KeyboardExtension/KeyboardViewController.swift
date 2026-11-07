@@ -333,7 +333,7 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
               left.distribution = .fillEqually
               left.spacing = 3
               left.addArrangedSubview(makeKeyRow(["ABC", "ま", "や", "ら"]))
-              left.addArrangedSubview(makeKeyRow(["定型文", "゛小", "わ", "、。"]))
+              left.addArrangedSubview(makeKeyRow(["定型文", modifierKeyTitle(), "わ", "、。"]))
               let confirm = makeKey(composingText.isEmpty ? "改行" : "確定")
               confirm.titleLabel?.font = .systemFont(ofSize: 20, weight: .semibold)
               lower.addArrangedSubview(left)
