@@ -69,14 +69,18 @@ void Collect(const mozc::commands::Output& output, bool conversion,
     // Do not replace a full sentence with an unidentified segment.
     return;
   }
-  if (output.has_all_candidate_words()) {
+  if (output.has_all_candidate_words() &&
+      output.all_candidate_words().candidates_size() > 0) {
     for (const auto& candidate : output.all_candidate_words().candidates()) {
-      Append(prefix + candidate.value() + suffix, values, seen);
+      if (candidate.has_id()) Append(prefix + candidate.value() + suffix, values, seen);
     }
+    // CandidateWindow also contains navigation/menu items (e.g. additional
+    // character types). Do not mix its labels into the actual candidate list.
+    return;
   }
   if (output.has_candidate_window()) {
     for (const auto& candidate : output.candidate_window().candidate()) {
-      Append(prefix + candidate.value() + suffix, values, seen);
+      if (candidate.has_id()) Append(prefix + candidate.value() + suffix, values, seen);
     }
   }
 }
