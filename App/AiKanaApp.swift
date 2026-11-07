@@ -134,7 +134,7 @@ struct ContentView: View {
                     }
                 }
             }
-            .navigationTitle("AiKanaKeyboard 2.6")
+            .navigationTitle("AiKanaKeyboard 2.7")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
