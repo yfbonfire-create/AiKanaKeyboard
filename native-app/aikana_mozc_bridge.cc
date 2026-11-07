@@ -114,12 +114,15 @@ bool SetReading(Handle* h, const char* reading, mozc::commands::Command* command
   if (!Evaluate(h, command)) return false;
   command->Clear();
   input = command->mutable_input();
-  input->set_type(mozc::commands::Input::SEND_COMMAND);
-  auto* update = input->mutable_command();
-  update->set_type(mozc::commands::SessionCommand::UPDATE_COMPOSITION);
-  auto* event = update->add_composition_events();
-  event->set_composition_string(reading);
-  event->set_probability(1.0);
+  // UPDATE_COMPOSITION is the handwriting path. Standard key_string input,
+  // used by upstream TipQueryProvider, allows ordinary prefix completion.
+  // The UI already supplies kana; do not feed twelve-key toggle keycodes.
+  input->set_type(mozc::commands::Input::SEND_KEY);
+  input->set_request_suggestion(true);
+  auto* key = input->mutable_key();
+  key->set_key_string(reading);
+  key->set_activated(true);
+  key->set_mode(mozc::commands::HIRAGANA);
   return Evaluate(h, command);
 }
 
