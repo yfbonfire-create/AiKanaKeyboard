@@ -32,13 +32,17 @@ enum AiKanaKeyboardInteraction {
         ]
     }
 
-    /// The raw reading is already in the host's marked range. Re-marking it
-    /// immediately before unmarkText can leave a delayed host update pending.
-    /// Unchanged input needs only unmarkText; conversion replaces that range.
+    /// Commit raw and converted text through the SAME host edit operation.
+    /// 2.9.2 skipped insertText when value == markedText and relied solely on
+    /// unmarkText. A host that does not finalize that notification needs another
+    /// input action. Explicit insertion replaces the active composition first;
+    /// unmark is cleanup, not the only signal that the user confirmed.
+    /// Do not unmark before insertion (that would append a duplicate reading),
+    /// re-mark, insert a dummy space, delete surrounding text, or retry later.
     static func commit(value: String, markedText: String?,
                        insert: (String) -> Void, unmark: () -> Void) {
-        if let markedText {
-            if value != markedText { insert(value) }
+        if markedText != nil {
+            if !value.isEmpty { insert(value) }
             unmark()
         } else if !value.isEmpty {
             insert(value)
