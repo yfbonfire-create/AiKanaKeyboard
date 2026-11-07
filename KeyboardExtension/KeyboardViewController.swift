@@ -173,7 +173,7 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
       private let phraseKey = "AiKana.savedPhrases.v1"
       private var phrases: [String] = []
       private let defaultPhrases = ["お世話になっております。", "よろしくお願いいたします。", "後ほどご連絡いたします。"]
-      private let flickThreshold: CGFloat = 22
+      private let flickThreshold: CGFloat = 17
       private let voiced: [String: String] = [
           "か":"が","き":"ぎ","く":"ぐ","け":"げ","こ":"ご",
           "さ":"ざ","し":"じ","す":"ず","せ":"ぜ","そ":"ぞ",
@@ -215,7 +215,7 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
           ])
           let shelfHeight = candidateShelf.heightAnchor.constraint(equalToConstant: 116)
           candidateShelfHeight = shelfHeight
-          let height = view.heightAnchor.constraint(equalToConstant: 370)
+          let height = view.heightAnchor.constraint(equalToConstant: 322)
           keyboardHeight = height
           NSLayoutConstraint.activate([
               height,
@@ -238,7 +238,7 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
           down.direction = .down
           down.cancelsTouchesInView = false
           down.delegate = self
-          keyboardStack.addGestureRecognizer(down)
+          candidateShelf.addGestureRecognizer(down)
           candidateLabel.isHidden = true
           loadPhrases()
           learnedCounts = UserDefaults.standard.dictionary(forKey: learningKey) as? [String: [String: Int]] ?? [:]
@@ -263,8 +263,8 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
               refreshCandidates()
           }
           keyboardStack.isHidden = collapsed
-          candidateShelfHeight?.constant = collapsed ? 445 : 116
-          keyboardHeight?.constant = collapsed ? 465 : 370
+          candidateShelfHeight?.constant = collapsed ? 365 : 116
+          keyboardHeight?.constant = collapsed ? 385 : 322
           if !collapsed {
               // Reopening always returns to the typing layout, including
               // after showing date/time suggestions or the utility menu.
@@ -475,42 +475,34 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
           }
       }
 
-      @objc private func kanaFlick(_ gesture: UILongPressGestureRecognizer) {
-          guard let button = gesture.view as? UIButton,
-                let key = button.currentTitle,
-                let options = key == "⚙" ? ["⚙", "日時", "貼付", "定型文", "⚙"] : (key == "、。" ? KanaKeyBehavior.punctuationFlick : kana[key]) else {
+      private func processFlick(for button: UIButton,
+                                phase: AiKanaFlickButton.Phase,
+                                translation: CGPoint) {
+          guard let key = button.currentTitle,
+                let options = key == "⚙" ? ["⚙", "日時", "貼付", "定型文", "⚙"] :
+                    (key == "、。" ? KanaKeyBehavior.punctuationFlick : kana[key])
+          else {
               hideFlickPreview()
               return
           }
-          if gesture.state == .began {
-              flickStartPoint = gesture.location(in: button)
-              // Display all four choices even before the finger starts moving.
-              showFlickPreview(for: button, options: options, selected: 0)
-              return
-          }
-
-          let point = gesture.location(in: button)
-          let delta = CGPoint(x: point.x - flickStartPoint.x, y: point.y - flickStartPoint.y)
           let index: Int
-          if hypot(delta.x, delta.y) < flickThreshold {
+          if hypot(translation.x, translation.y) < flickThreshold {
               index = 0
-          } else if abs(delta.x) > abs(delta.y) {
-              index = delta.x < 0 ? 1 : 3
+          } else if abs(translation.x) > abs(translation.y) {
+              index = translation.x < 0 ? 1 : 3
           } else {
-              index = delta.y < 0 ? 2 : 4
+              index = translation.y < 0 ? 2 : 4
           }
-
-          switch gesture.state {
-          case .changed:
+          switch phase {
+          case .began, .changed:
               showFlickPreview(for: button, options: options, selected: index)
           case .ended:
               hideFlickPreview()
               if key == "⚙" { handleGearGesture(index) }
               else if key == "、。" { insertPunctuation(options[index]) }
               else { appendKana(options[index]) }
-          case .cancelled, .failed:
+          case .cancelled:
               hideFlickPreview()
-          default: break
           }
       }
 
@@ -533,7 +525,7 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
               $0.removeFromSuperview()
           }
           keyboardStack.distribution = .fillEqually
-          addRow(["戻る", "定型文", "日時"])
+          addRow(["戻る", "定型文", "日時", "🌐"])
           addRow(["クリップボード", "診断", "ABC", "123"])
       }
 
