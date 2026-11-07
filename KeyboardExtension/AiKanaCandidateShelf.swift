@@ -12,6 +12,7 @@ final class AiKanaCandidateShelf: UIView {
     private let expandedScroll = UIScrollView()
     private let expandedStack = UIStackView()
     private let toggleButton = UIButton(type: .system)
+    private let versionLabel = UILabel()
     private let reopenButton = UIButton(type: .system)
     private var fullNormal: [String] = []
     private var fullSynonyms: [String] = []
@@ -33,13 +34,23 @@ final class AiKanaCandidateShelf: UIView {
             column.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -1)
         ])
 
+        // Identify the active keyboard extension build when testing sideloaded IPAs.
+        let header = UIStackView()
+        header.axis = .horizontal
+        header.alignment = .center
+        versionLabel.text = "AiKana 2.6"
+        versionLabel.textColor = UIColor(white: 0.55, alpha: 1)
+        versionLabel.font = .systemFont(ofSize: 9)
+        versionLabel.setContentHuggingPriority(.required, for: .horizontal)
+        header.addArrangedSubview(versionLabel)
+        header.addArrangedSubview(toggleButton)
         toggleButton.setTitle("⌄", for: .normal)
         toggleButton.tintColor = .systemBlue
         toggleButton.titleLabel?.font = .boldSystemFont(ofSize: 17)
         toggleButton.heightAnchor.constraint(equalToConstant: 18).isActive = true
         toggleButton.addTarget(self, action: #selector(toggle), for: .touchUpInside)
         toggleButton.accessibilityLabel = "キーボードをたたむ"
-        column.addArrangedSubview(toggleButton)
+        column.addArrangedSubview(header)
 
         for index in 0..<3 {
             let horizontal = UIStackView()
@@ -55,6 +66,10 @@ final class AiKanaCandidateShelf: UIView {
             let scroll = rows[index]
             scroll.showsHorizontalScrollIndicator = false
             scroll.alwaysBounceHorizontal = true
+            scroll.backgroundColor = UIColor(red: 0.12, green: 0.14, blue: 0.18, alpha: 0.55)
+            scroll.layer.cornerRadius = 5
+            scroll.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+            scroll.widthAnchor.constraint(greaterThanOrEqualToConstant: 60).isActive = true
             let stack = lanes[index]
             stack.axis = .horizontal
             stack.alignment = .fill
@@ -129,8 +144,16 @@ final class AiKanaCandidateShelf: UIView {
                 stack.removeArrangedSubview($0)
                 $0.removeFromSuperview()
             }
-            for value in values {
-                stack.addArrangedSubview(makeChip(value))
+            if values.isEmpty {
+                let hint = UILabel()
+                hint.text = index == 2 ? "かなを入力すると変換候補を表示" : "候補なし"
+                hint.textColor = UIColor(white: 0.60, alpha: 1)
+                hint.font = .systemFont(ofSize: 11)
+                stack.addArrangedSubview(hint)
+            } else {
+                for value in values {
+                    stack.addArrangedSubview(makeChip(value))
+                }
             }
         }
         if isCollapsed { renderExpanded() }
