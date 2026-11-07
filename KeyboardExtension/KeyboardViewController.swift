@@ -175,6 +175,29 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
       private let defaultPhrases = ["お世話になっております。", "よろしくお願いいたします。", "後ほどご連絡いたします。"]
       private let flickThreshold: CGFloat = 17
       private var backspaceRepeatTimer: Timer?
+      private weak var activeModifierKey: AiKanaFlickButton?
+      private var heldFlickOptions: [String]?
+      private var heldModifierSource: String?
+
+      private func stopBackspaceRepeat() {
+          backspaceRepeatTimer?.invalidate()
+          backspaceRepeatTimer = nil
+      }
+
+      override func viewWillDisappear(_ animated: Bool) {
+          stopBackspaceRepeat()
+          hideFlickPreview()
+          heldFlickOptions = nil
+          heldModifierSource = nil
+          super.viewWillDisappear(animated)
+      }
+
+      deinit { backspaceRepeatTimer?.invalidate() }
+
+      override func textDidChange(_ textInput: UITextInput?) {
+          super.textDidChange(textInput)
+          updateModifierKeyAppearance()
+      }
 
       private func deleteOneCharacter(refreshLayout: Bool = true) {
           if !composingText.isEmpty {
@@ -191,26 +214,64 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
       @objc private func repeatBackspace(_ recognizer: UILongPressGestureRecognizer) {
           switch recognizer.state {
           case .began:
-              backspaceRepeatTimer?.invalidate()
+              stopBackspaceRepeat()
               deleteOneCharacter(refreshLayout: false)
-              backspaceRepeatTimer = Timer.scheduledTimer(withTimeInterval: 0.085, repeats: true) { [weak self] _ in
-                  self?.deleteOneCharacter(refreshLayout: false)
+              let timer = Timer(timeInterval: 0.085, repeats: true) { [weak self] timer in
+                  guard let self, self.viewIfLoaded?.window != nil else {
+                      timer.invalidate()
+                      return
+                  }
+                  self.deleteOneCharacter(refreshLayout: false)
               }
+              backspaceRepeatTimer = timer
+              // Repeat while the finger is held down, including UI tracking mode.
+              RunLoop.main.add(timer, forMode: .common)
           case .ended, .cancelled, .failed:
-              backspaceRepeatTimer?.invalidate()
-              backspaceRepeatTimer = nil
+              stopBackspaceRepeat()
               if mode == .japanese { showKeyboard() }
           default: break
           }
       }
 
-      private func modifierKeyTitle() -> String {
-          guard let last = composingText.last ?? textDocumentProxy.documentContextBeforeInput?.last else { return "゛小" }
-          let letter = String(last)
-          if small[letter] != nil || small.values.contains(letter) { return "小" }
-          if semiVoiced[letter] != nil || semiVoiced.values.contains(letter) { return "゜" }
-          if voiced[letter] != nil || voiced.values.contains(letter) { return "゛" }
-          return "゛小"
+      private func currentModifierSource() -> String? {
+          (composingText.last ?? textDocumentProxy.documentContextBeforeInput?.last).map(String.init)
+      }
+
+      private func modifierChoices() -> KanaModifierChoices {
+          KanaModifierChoices.make(for: currentModifierSource(), voiced: voiced,
+                                   semiVoiced: semiVoiced, small: small)
+      }
+
+      private func updateModifierKeyAppearance() {
+          guard let button = activeModifierKey else { return }
+          let choices = modifierChoices()
+          button.setTitle(choices.title, for: .normal)
+          button.accessibilityLabel = choices.title == "@" ? "アットマーク" : "小文字・濁点・半濁点"
+          button.subviews.filter { $0.tag == 7182 }.forEach { $0.removeFromSuperview() }
+          addDirectionalHints(to: button, options: choices.options)
+      }
+
+      private func applyModifierChoice(_ replacement: String, expectedSource: String?) {
+          guard !replacement.isEmpty else { return }
+          guard let expectedSource else {
+              commitComposition()
+              textDocumentProxy.insertText(replacement)
+              updateModifierKeyAppearance()
+              return
+          }
+          // Do not replace a different character after the host moves its cursor.
+          guard currentModifierSource() == expectedSource else { return }
+          if !composingText.isEmpty {
+              composingText.removeLast()
+              composingText += replacement
+              candidateIndex = 0
+              updateMarkedComposition()
+              refreshCandidates()
+          } else {
+              textDocumentProxy.deleteBackward()
+              textDocumentProxy.insertText(replacement)
+          }
+          updateModifierKeyAppearance()
       }
 
       private let voiced: [String: String] = [
@@ -296,6 +357,7 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
       }
 
       private func setKeyboardCollapsed(_ collapsed: Bool) {
+          stopBackspaceRepeat()
           keyboardIsCollapsed = collapsed
           if !collapsed && !utilityCandidates.isEmpty {
               utilityCandidates = []
@@ -313,6 +375,7 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
       }
 
       private func showKeyboard() {
+          stopBackspaceRepeat()
           keyboardStack.arrangedSubviews.forEach {
               keyboardStack.removeArrangedSubview($0)
               $0.removeFromSuperview()
@@ -345,7 +408,7 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
               left.distribution = .fillEqually
               left.spacing = 3
               left.addArrangedSubview(makeKeyRow(["ABC", "ま", "や", "ら"]))
-              left.addArrangedSubview(makeKeyRow(["定型文", modifierKeyTitle(), "わ", "、。"]))
+              left.addArrangedSubview(makeKeyRow(["定型文", "゛小", "わ", "、。"]))
               let confirm = makeKey(composingText.isEmpty ? "改行" : "確定")
               confirm.titleLabel?.font = .systemFont(ofSize: 20, weight: .semibold)
               lower.addArrangedSubview(left)
@@ -384,10 +447,18 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
               ? UIColor.systemBlue
               : UIColor(red: 0.15, green: 0.17, blue: 0.21, alpha: 1)
           button.layer.cornerRadius = 6
-          if mode == .japanese, let options = kana[key] {
-              addDirectionalHints(to: button, options: options)
+          if mode == .japanese {
+              if let options = kana[key] {
+                  addDirectionalHints(to: button, options: options)
+              } else if key == "、。" {
+                  addDirectionalHints(to: button, options: KanaKeyBehavior.punctuationFlick)
+              } else if key == "゛小" {
+                  button.accessibilityIdentifier = "kanaModifier"
+                  activeModifierKey = button
+                  updateModifierKeyAppearance()
+              }
           }
-          if mode == .japanese && (kana[key] != nil || key == "、。" || key == "⚙") {
+          if mode == .japanese && (kana[key] != nil || key == "、。" || key == "⚙" || key == "゛小") {
               button.onFlick = { [weak self, weak button] phase, translation in
                   guard let self, let button else { return }
                   self.processFlick(for: button, phase: phase, translation: translation)
@@ -511,6 +582,7 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
               label.textColor = UIColor(white: 0.70, alpha: 1)
               label.textAlignment = .center
               label.text = word
+              label.tag = 7182
               label.isUserInteractionEnabled = false
               label.translatesAutoresizingMaskIntoConstraints = false
               button.addSubview(label)
@@ -535,27 +607,43 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
       private func processFlick(for button: UIButton,
                                 phase: AiKanaFlickButton.Phase,
                                 translation: CGPoint) {
-          guard let key = button.currentTitle,
-                let options = key == "⚙" ? ["⚙", "日時", "貼付", "定型文", "⚙"] :
-                    (key == "、。" ? KanaKeyBehavior.punctuationFlick : kana[key])
-          else {
+          let isModifier = button.accessibilityIdentifier == "kanaModifier"
+          let key = button.currentTitle ?? ""
+          if phase == .began {
+              if isModifier {
+                  let choices = modifierChoices()
+                  heldFlickOptions = choices.options
+                  heldModifierSource = choices.source
+              } else {
+                  heldModifierSource = nil
+                  heldFlickOptions = key == "⚙" ? ["⚙", "日時", "貼付", "定型文", "⚙"] :
+                      (key == "、。" ? KanaKeyBehavior.punctuationFlick : kana[key])
+              }
+          }
+          guard let options = heldFlickOptions, options.count == 5 else {
               hideFlickPreview()
               return
           }
           let index = KanaKeyBehavior.directionIndex(
-              dx: Double(translation.x),
-              dy: Double(translation.y),
+              dx: Double(translation.x), dy: Double(translation.y),
               threshold: Double(flickThreshold)
           )
           switch phase {
           case .began, .changed:
               showFlickPreview(for: button, options: options, selected: index)
           case .ended:
+              let source = heldModifierSource
+              heldFlickOptions = nil
+              heldModifierSource = nil
               hideFlickPreview()
-              if key == "⚙" { handleGearGesture(index) }
+              guard !options[index].isEmpty else { return }
+              if isModifier { applyModifierChoice(options[index], expectedSource: source) }
+              else if key == "⚙" { handleGearGesture(index) }
               else if key == "、。" { insertPunctuation(options[index]) }
               else { appendKana(options[index]) }
           case .cancelled:
+              heldFlickOptions = nil
+              heldModifierSource = nil
               hideFlickPreview()
           }
       }
@@ -574,6 +662,7 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
       }
 
       private func showUtilityMenu() {
+          stopBackspaceRepeat()
           keyboardStack.arrangedSubviews.forEach {
               keyboardStack.removeArrangedSubview($0)
               $0.removeFromSuperview()
@@ -687,7 +776,7 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
                               let normal = composingText.isEmpty ? 0 : normalCandidates(for: composingText).count
                               let synonyms = composingText.isEmpty ? 0 :
                                   synonymCandidates(for: composingText, normal: normalCandidates(for: composingText)).count
-                              showKeyboardNotice("2.6 | 辞書\(bundledDictionary.count)語 | 変換\(normal) | 類語\(synonyms)")
+                              showKeyboardNotice("2.8 | 辞書\(bundledDictionary.count)語 | 変換\(normal) | 類語\(synonyms)")
                               showKeyboard()
 
                           case "＋登録":
@@ -879,6 +968,7 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
       }
 
       private func showPhrases() {
+          stopBackspaceRepeat()
           keyboardStack.arrangedSubviews.forEach {
               keyboardStack.removeArrangedSubview($0)
               $0.removeFromSuperview()
