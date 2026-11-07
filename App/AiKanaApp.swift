@@ -48,7 +48,7 @@ struct ContentView: View {
                         VStack(alignment: .leading, spacing: 4) {
                             Text("定型文")
                                 .font(.title2.bold())
-                            Text("並べ替え・削除・追加ができます")
+                            Text("横2列で表示・順番変更・削除")
                                 .font(.caption)
                                 .foregroundColor(.secondary)
                         }
@@ -134,7 +134,7 @@ struct ContentView: View {
                     }
                 }
             }
-            .navigationTitle("AiKanaKeyboard")
+            .navigationTitle("AiKanaKeyboard 2.6")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
