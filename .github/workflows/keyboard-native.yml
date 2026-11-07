@@ -6,6 +6,7 @@ on:
     branches: [main]
     paths:
       - 'native-app/**'
+      - 'input-editing/**'
       - '.github/workflows/keyboard-native.yml'
 
 permissions:
@@ -22,6 +23,18 @@ jobs:
       MOZC_REVISION: c4ed4683fb400b240e81d0a3895d024e3e21325e
     steps:
       - uses: actions/checkout@v4
+      - name: Validate paired symbols and type-ahead before building engine
+        run: |
+          set -euo pipefail
+          python3 -m py_compile input-editing/patch_keyboard.py native-app/*.py
+          mkdir -p .input-test/KeyboardExtension
+          cp KeyboardExtension/KeyboardViewController.swift KeyboardExtension/KanaModifierChoices.swift .input-test/KeyboardExtension/
+          python3 input-editing/patch_keyboard.py .input-test | tee native-input-tests.log
+          swiftc -parse-as-library -O input-editing/AiKanaInputBehavior.swift .input-test/KeyboardExtension/KanaModifierChoices.swift input-editing/InputBehaviorTests.swift -o /tmp/aikana-input-tests
+          /tmp/aikana-input-tests | tee -a native-input-tests.log
+          swiftc -parse-as-library -O input-editing/AiKanaTypeAhead.swift input-editing/TypeAheadTests.swift -o /tmp/aikana-typeahead-tests
+          /tmp/aikana-typeahead-tests | tee -a native-input-tests.log
+          swiftc -frontend -parse .input-test/KeyboardExtension/KeyboardViewController.swift
       - name: Install build tools
         run: |
           brew install bazelisk xcodegen
@@ -46,6 +59,7 @@ jobs:
           bazel-bin/ios/aikana_native_smoke "$GITHUB_WORKSPACE/NativeMozc/mozc.data" \
             "$RUNNER_TEMP/aikana-mozc-profile" 2>&1 | tee "$GITHUB_WORKSPACE/native-conversion-test.log"
           grep -q REAL_MOZC_CONVERSION_PASS "$GITHUB_WORKSPACE/native-conversion-test.log"
+          grep -q REAL_MOZC_PREFIX_PREDICTION_PASS "$GITHUB_WORKSPACE/native-conversion-test.log"
       - name: Compile complete iPhone arm64 engine
         run: |
           set -euo pipefail
@@ -77,6 +91,8 @@ jobs:
           set -euo pipefail
           .build-tools/bin/python native-app/prepare_native_app.py
           git diff -- App KeyboardExtension > native-integration.patch
+          mkdir -p native-sources
+          cp KeyboardExtension/KeyboardViewController.swift KeyboardExtension/KanaModifierChoices.swift native-sources/
           DEST=App/Assets.xcassets/AppIcon.appiconset
           mkdir -p "$DEST"
           sips -s format png -z 1024 1024 AppIcon-1024.png --out "$DEST/AppIcon-1024.png"
@@ -87,7 +103,7 @@ jobs:
           p.write_text(json.dumps({'images': [{'filename': 'AppIcon-1024.png', 'idiom': 'universal', 'platform': 'ios', 'size': '1024x1024'}], 'info': {'author': 'xcode', 'version': 1}}))
           PY
           xcodegen generate --spec project-native.json
-          swiftc -frontend -parse App/AiKanaApp.swift KeyboardExtension/*.swift native-app/AiKanaNativeMozc.swift
+          swiftc -frontend -parse App/AiKanaApp.swift KeyboardExtension/*.swift native-app/AiKanaNativeMozc.swift input-editing/AiKanaInputBehavior.swift input-editing/AiKanaTypeAhead.swift
       - name: Link native engine into iPhone keyboard extension
         run: |
           set -euo pipefail
@@ -112,23 +128,26 @@ jobs:
           for folder, identifier in [(app, 'jp.aikana.keyboard.v2'), (ext, 'jp.aikana.keyboard.v2.extension')]:
               info = plistlib.loads((folder/'Info.plist').read_bytes())
               assert info['CFBundleIdentifier'] == identifier
-              assert info['CFBundleShortVersionString'] == '2.9.0'
-              assert info['CFBundleVersion'] == '14'
+              assert info['CFBundleShortVersionString'] == '2.9.1'
+              assert info['CFBundleVersion'] == '15'
           info = json.loads((ext/'build-info.json').read_text())
           assert hashlib.sha256((ext/'mozc.data').read_bytes()).hexdigest() == info['dictionary_sha256']
           assert (ext/'mozc.data').stat().st_size > 1_000_000
-          assert 'REAL_MOZC_CONVERSION_PASS' in Path('native-conversion-test.log').read_text()
-          print('NATIVE_ENGINE_LINKED_AND_DICTIONARY_PACKAGED')
+          log = Path('native-conversion-test.log').read_text()
+          assert 'REAL_MOZC_CONVERSION_PASS' in log and 'REAL_MOZC_PREFIX_PREDICTION_PASS' in log
+          inputs = Path('native-input-tests.log').read_text()
+          assert 'INPUT_EDITING_RULES_PASS' in inputs and 'TYPE_AHEAD_RULES_PASS' in inputs
+          print('NATIVE_ENGINE_PREDICTION_AND_INPUT_EDITING_VERIFIED')
           PY
           mkdir -p dist/Payload
           cp -R "$APP" dist/Payload/
-          (cd dist && zip -qry AiKanaKeyboard-2.9.0-native-Mozc-unsigned.ipa Payload)
-          unzip -t dist/AiKanaKeyboard-2.9.0-native-Mozc-unsigned.ipa
+          (cd dist && zip -qry AiKanaKeyboard-2.9.1-native-Mozc-unsigned.ipa Payload)
+          unzip -t dist/AiKanaKeyboard-2.9.1-native-Mozc-unsigned.ipa
           shasum -a 256 dist/*.ipa > dist/SHA256SUMS.txt
       - name: Upload native IPA
         uses: actions/upload-artifact@v4
         with:
-          name: AiKanaKeyboard-2.9.0-native-Mozc-unsigned-IPA
+          name: AiKanaKeyboard-2.9.1-native-Mozc-unsigned-IPA
           path: |
             dist/*.ipa
             dist/SHA256SUMS.txt
@@ -142,6 +161,7 @@ jobs:
             native-*.log
             native-integration.patch
             native-extension-symbols.txt
+            native-sources/
             NativeMozc/build-info.json
             NativeMozc/link-manifest.json
             NativeMozc/archive-platforms.txt
