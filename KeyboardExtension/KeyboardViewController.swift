@@ -320,6 +320,18 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
           if mode == .japanese {
               // Four compact rows. The right action key occupies two rows.
               keyboardStack.distribution = .fill
+              let cursorBar = UIStackView()
+              cursorBar.axis = .horizontal
+              cursorBar.spacing = 5
+              let leftCursor = makeKey("←")
+              let rightCursor = makeKey("→")
+              cursorBar.addArrangedSubview(leftCursor)
+              cursorBar.addArrangedSubview(rightCursor)
+              cursorBar.addArrangedSubview(UIView())
+              leftCursor.widthAnchor.constraint(equalToConstant: 54).isActive = true
+              rightCursor.widthAnchor.constraint(equalToConstant: 54).isActive = true
+              cursorBar.heightAnchor.constraint(equalToConstant: 25).isActive = true
+              keyboardStack.addArrangedSubview(cursorBar)
               let first = makeKeyRow(["⚙", "あ", "か", "さ", "⌫"])
               let second = makeKeyRow(["123", "た", "な", "は", "空白"])
               keyboardStack.addArrangedSubview(first)
