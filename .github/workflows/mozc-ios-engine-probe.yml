@@ -32,7 +32,7 @@ jobs:
           git -C mozc-native fetch --depth 1 origin "$MOZC_REVISION"
           git -C mozc-native checkout --detach FETCH_HEAD
           git -C mozc-native rev-parse HEAD | tee mozc-revision.txt
-      - name: Stage bridge and missing iOS version metadata
+      - name: Stage bridge, version metadata and Apple toolchain
         run: |
           cp native-mozc/aikana_mozc_bridge.* mozc-native/src/ios/
           python3 - <<'PY'
@@ -41,9 +41,21 @@ jobs:
           text = base.read_text()
           needle = 'android = ["--target_platform=Android"],'
           if text.count(needle) != 1:
-              raise SystemExit('Unexpected upstream version rule; refusing an unchecked patch')
-          text = text.replace(needle, needle + '\n               ios = ["--target_platform=iOS"],')
-          base.write_text(text)
+              raise SystemExit('Unexpected upstream version rule')
+          base.write_text(text.replace(needle, needle + '\n               ios = ["--target_platform=iOS"],'))
+          module = Path('mozc-native/src/MODULE.bazel')
+          text = module.read_text()
+          needle = 'register_toolchains("@local_config_cc//:all")'
+          if text.count(needle) != 1:
+              raise SystemExit('Unexpected upstream toolchain registration')
+          apple = '''apple_cc_configure = use_extension(
+              "@build_bazel_apple_support//crosstool:setup.bzl",
+              "apple_cc_configure_extension",
+          )
+          use_repo(apple_cc_configure, "local_config_apple_cc", "local_config_apple_cc_toolchains")
+          register_toolchains("@local_config_apple_cc_toolchains//:all")
+          '''
+          module.write_text(text.replace(needle, apple + '\n' + needle))
           PY
           cat >> mozc-native/src/ios/BUILD.bazel <<'BUILD'
           mozc_cc_library(
@@ -75,11 +87,12 @@ jobs:
       - name: Cross-compile bridge for iPhone arm64
         run: |
           set -euo pipefail
+          export DEVELOPER_DIR="$(xcode-select -p)"
+          xcrun --sdk iphoneos --show-sdk-path | tee mozc-sdk.txt
           cd mozc-native/src
-          # TARGET controls Mozc's source selections; --platforms controls the
-          # real compiler target. --ios_multi_cpus alone is NOT sufficient for cc_library.
           bazelisk build --noenable_platform_specific_config --config=compiler_gcc_like \
             --define=TARGET=ios --platforms=//ios:aikana_ios_arm64 \
+            --extra_toolchains=@local_config_apple_cc_toolchains//:all \
             --apple_platform_type=ios --cpu=ios_arm64 --ios_minimum_os=16.0 \
             -c opt --jobs=3 --verbose_failures //ios:aikana_bridge \
             2>&1 | tee "$GITHUB_WORKSPACE/mozc-iphone-arm64.log"
@@ -92,9 +105,9 @@ jobs:
           report = Path(os.environ['GITHUB_WORKSPACE']) / 'native-results/bridge-load-commands.txt'
           text = report.read_text()
           if not re.search(r'platform\s+(?:2|IOS)\b', text, re.I):
-              raise SystemExit('Bridge did not contain a verified iOS platform load command')
+              raise SystemExit('No verified iOS platform load command')
           if re.search(r'platform\s+(?:1|MACOS)\b', text, re.I):
-              raise SystemExit('macOS object found in alleged iPhone archive')
+              raise SystemExit('macOS object found in iPhone archive')
           PY
           printf '%s\n' 'Bridge archive only; transitive libraries, mozc.data and Swift linking are not yet included.' > "$GITHUB_WORKSPACE/native-results/README.txt"
       - name: Preserve actual build results and diagnostics
@@ -104,6 +117,7 @@ jobs:
           name: mozc-native-ios-bridge-diagnostics
           path: |
             mozc-revision.txt
+            mozc-sdk.txt
             mozc-host-bridge.log
             mozc-host-tests.log
             mozc-iphone-arm64.log
