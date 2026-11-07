@@ -383,6 +383,12 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
           } else {
               button.addTarget(self, action: #selector(keyPressed(_:)), for: .touchUpInside)
           }
+          if key == "⌫" {
+              let hold = UILongPressGestureRecognizer(target: self, action: #selector(repeatBackspace(_:)))
+              hold.minimumPressDuration = 0.38
+              hold.cancelsTouchesInView = true
+              button.addGestureRecognizer(hold)
+          }
           if phrases.contains(key) {
               let hold = UILongPressGestureRecognizer(target: self, action: #selector(editPhrase(_:)))
               button.addGestureRecognizer(hold)
