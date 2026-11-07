@@ -1,0 +1,53 @@
+name: Apply and verify input 2.8 update
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'maintenance/input_v28.py'
+      - '.github/workflows/apply-input-v28.yml'
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: apply-input-v28
+  cancel-in-progress: false
+
+jobs:
+  apply:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Apply exact-source-checked migration
+        run: python3 maintenance/input_v28.py
+      - name: Check Swift syntax and kana modifier choices
+        run: |
+          set -euo pipefail
+          swiftc -frontend -parse App/AiKanaApp.swift KeyboardExtension/*.swift
+          swiftc -parse-as-library KeyboardExtension/KanaModifierChoices.swift scripts/ModifierChoiceTests.swift -o /tmp/modifier-tests
+          /tmp/modifier-tests
+          swiftc -parse-as-library KeyboardExtension/KanaKeyBehavior.swift scripts/KanaBehaviorTests.swift -o /tmp/kana-tests
+          /tmp/kana-tests
+          git diff --check
+      - name: Commit verified source changes
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add App/AiKanaApp.swift KeyboardExtension/KeyboardViewController.swift \
+            KeyboardExtension/AiKanaCandidateShelf.swift KeyboardExtension/KanaModifierChoices.swift \
+            scripts/ModifierChoiceTests.swift project.yml
+          git commit -m 'Implement input 2.8: punctuation cross, direct kana modifiers, safe repeat delete'
+          git pull --rebase origin main
+          git push origin HEAD:main
+          git rev-parse HEAD
+      - name: Start full IPA build on the updated source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run keyboard-v2.yml --ref main
