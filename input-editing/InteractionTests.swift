@@ -18,11 +18,12 @@ struct InteractionTests {
         precondition(AiKanaKeyboardInteraction.action(identifier: "inputCommit") == .commit)
         precondition(AiKanaKeyboardInteraction.action(identifier: "inputSpace") == .space)
         precondition(AiKanaKeyboardInteraction.action(identifier: "inputMode") == .nextMode)
-        for value in ["、", "。", "！？", "かんじ", "かんじ、", "@", "😊"] {
+        for value in ["、", "。", "！？", "かんじ", "かんじ、", "@", "😊", "👨‍👩‍👧‍👦", "か\u{3099}"] {
             var actions: [String] = []
             AiKanaKeyboardInteraction.commit(value: value, markedText: value,
                 insert: { actions.append("insert:" + $0) }, unmark: { actions.append("unmark") })
-            precondition(actions == ["unmark"], "Raw input must commit in one operation: \(value)")
+            precondition(actions == ["insert:" + value, "unmark"],
+                         "A single user tap must explicitly insert the raw value before cleanup: \(value)")
         }
         var converted: [String] = []
         AiKanaKeyboardInteraction.commit(value: "漢字", markedText: "かんじ",
@@ -32,6 +33,15 @@ struct InteractionTests {
         AiKanaKeyboardInteraction.commit(value: "あ", markedText: nil,
             insert: { direct.append($0) }, unmark: { direct.append("unexpected") })
         precondition(direct == ["あ"])
-        print("COMPACT_INTERACTION_PASS: exact 4x5 layout, mode cycle, stable actions and one-operation raw commit")
+        var emptyPair: [String] = []
+        AiKanaKeyboardInteraction.commit(value: "", markedText: nil,
+            insert: { emptyPair.append($0) }, unmark: { emptyPair.append("unmark") })
+        precondition(emptyPair.isEmpty, "Confirming an already-inserted quote pair must not insert text")
+        var emptyMarked: [String] = []
+        AiKanaKeyboardInteraction.commit(value: "", markedText: "",
+            insert: { emptyMarked.append($0) }, unmark: { emptyMarked.append("unmark") })
+        precondition(emptyMarked == ["unmark"])
+        print("COMPACT_INTERACTION_PASS: exact 4x5 layout, mode cycle and stable actions")
+        print("RAW_COMMIT_EXPLICIT_INSERT_PASS: one insertion followed by unmark, including identical text and Unicode")
     }
 }
