@@ -38,7 +38,7 @@ final class AiKanaCandidateShelf: UIView {
         let header = UIStackView()
         header.axis = .horizontal
         header.alignment = .center
-        versionLabel.text = "AiKana 2.6"
+        versionLabel.text = "AiKana 2.7"
         versionLabel.textColor = UIColor(white: 0.55, alpha: 1)
         versionLabel.font = .systemFont(ofSize: 9)
         versionLabel.setContentHuggingPriority(.required, for: .horizontal)
