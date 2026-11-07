@@ -645,6 +645,14 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
                               mode = .symbols
                               showKeyboard()
 
+                          case "←":
+                              commitComposition()
+                              textDocumentProxy.adjustTextPosition(byCharacterOffset: -1)
+
+                          case "→":
+                              commitComposition()
+                              textDocumentProxy.adjustTextPosition(byCharacterOffset: 1)
+
                           case "⌫":
                               deleteOneCharacter()
 
