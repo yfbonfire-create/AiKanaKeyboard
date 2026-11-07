@@ -1,29 +1,39 @@
 #include "ios/aikana_mozc_bridge.h"
 #include <algorithm>
+#include <chrono>
 #include <cstdlib>
 #include <iostream>
 #include <sstream>
 #include <string>
+#include <unordered_set>
 #include <vector>
 
 std::vector<std::string> Convert(void* engine, const std::string& reading) {
   std::vector<char> buffer(262144);
+  const auto start = std::chrono::steady_clock::now();
   const size_t bytes = aikana_mozc_candidates(engine, reading.c_str(), buffer.data(), buffer.size());
+  const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
+      std::chrono::steady_clock::now() - start).count();
   if (!bytes) {
     std::cerr << "No candidates for " << reading << ": " << aikana_mozc_last_error() << '\n';
     std::exit(2);
   }
   std::istringstream stream(std::string(buffer.data(), bytes));
   std::vector<std::string> result;
-  for (std::string line; std::getline(stream, line);) result.push_back(line);
+  std::unordered_set<std::string> seen;
+  for (std::string line; std::getline(stream, line);) {
+    if (!seen.insert(line).second) { std::cerr << "Duplicate candidate\n"; std::exit(7); }
+    result.push_back(line);
+  }
   for (const auto& value : result) {
     if (value.find("そのほかの文字種") != std::string::npos) {
       std::cerr << "Navigation label exposed as input text\n";
       std::exit(6);
     }
   }
-  std::cout << reading << ": " << result.size() << " candidates";
-  for (size_t i = 0; i < std::min<size_t>(result.size(), 8); ++i) std::cout << " | " << result[i];
+  if (result.size() > 240) std::exit(8);
+  std::cout << reading << ": " << result.size() << " candidates, " << elapsed << " ms";
+  for (size_t i = 0; i < std::min<size_t>(result.size(), 12); ++i) std::cout << " | " << result[i];
   std::cout << '\n';
   return result;
 }
@@ -49,12 +59,35 @@ int main(int argc, char** argv) {
     }
     if (item.first == "かんじ" && values.size() < 5) return 4;
   }
+  const std::vector<std::pair<std::string, std::string>> prefixes = {
+    {"ありが", "ありがとう"}, {"よろし", "よろしく"}, {"おは", "おはよう"}
+  };
+  for (const auto& item : prefixes) {
+    const auto values = Convert(engine, item.first);
+    auto match = std::find_if(values.begin(), values.end(), [&](const std::string& value) {
+      return value.find(item.second) == 0;
+    });
+    if (match == values.end()) {
+      std::cerr << "No real forward completion for " << item.first << '\n'; return 9;
+    }
+    const auto rank = std::distance(values.begin(), match);
+    std::cout << "PREFIX_COMPLETION " << item.first << " -> " << *match << " rank=" << rank << '\n';
+    if (rank >= 16) { std::cerr << "Completion buried behind conversions\n"; return 10; }
+  }
   auto sentence = Convert(engine, "きょうはいいてんきです");
-  if (std::none_of(sentence.begin(), sentence.end(), [](const std::string& s) {
-        const std::string ending = "です";
-        return s.size() >= ending.size() && s.compare(s.size()-ending.size(), ending.size(), ending) == 0;
-      })) { std::cerr << "Sentence suffix lost\n"; return 5; }
+  const std::string ending = "です";
+  if (sentence.empty() || sentence.front().size() < ending.size() ||
+      sentence.front().compare(sentence.front().size()-ending.size(), ending.size(), ending) != 0) {
+    std::cerr << "Top exact conversion lost sentence suffix\n"; return 5;
+  }
+  for (const std::string reading : {"かんじ、", "がっこう。"}) {
+    const auto values = Convert(engine, reading);
+    const std::string punctuation = reading.substr(reading.size()-3);
+    if (values.front().size() < 3 || values.front().substr(values.front().size()-3) != punctuation) {
+      std::cerr << "Punctuation lost from exact conversion\n"; return 11;
+    }
+  }
   aikana_mozc_destroy(engine);
-  std::cout << "REAL_MOZC_CONVERSION_PASS\n";
+  std::cout << "REAL_MOZC_CONVERSION_PASS\nREAL_MOZC_PREFIX_PREDICTION_PASS\n";
   return 0;
 }
