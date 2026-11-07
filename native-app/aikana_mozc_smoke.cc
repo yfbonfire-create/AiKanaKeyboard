@@ -59,8 +59,12 @@ int main(int argc, char** argv) {
     }
     if (item.first == "かんじ" && values.size() < 5) return 4;
   }
+  // Test genuine extensions of the reading, not just homonyms. The pinned
+  // OSS dictionary returns お話 for おは; a particular greeting is not an API
+  // guarantee. No candidates are hard-coded into the production engine.
   const std::vector<std::pair<std::string, std::string>> prefixes = {
-    {"ありが", "ありがとう"}, {"よろし", "よろしく"}, {"おは", "おはよう"}
+    {"ありが", "ありがとう"}, {"よろし", "よろしく"}, {"おは", "お話"},
+    {"がっこう", "学校生活"}, {"にほんご", "日本語版"}
   };
   for (const auto& item : prefixes) {
     const auto values = Convert(engine, item.first);
