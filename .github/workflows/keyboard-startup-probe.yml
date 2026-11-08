@@ -1,0 +1,72 @@
+name: Diagnose 2.10.0 cold keyboard launch
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/keyboard-startup-probe.yml']
+permissions:
+  contents: read
+jobs:
+  startup-baseline:
+    runs-on: macos-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare exact 2.10.0 baseline with real-proxy startup test
+        run: |
+          set -euo pipefail
+          brew install xcodegen
+          python3 -m venv .probe-tools
+          .probe-tools/bin/pip install PyYAML==6.0.3
+          git fetch --depth 1 origin 648eba124a9544953822606e756b937fa4970fa9
+          mkdir .baseline
+          git archive FETCH_HEAD | tar -x -C .baseline
+          mkdir -p .baseline/startup-fix .baseline/NativeMozc
+          cp startup-fix/prepare_startup_tests.py .baseline/startup-fix/
+          echo '{"link_flags":[]}' > .baseline/NativeMozc/link-manifest.json
+          .probe-tools/bin/python .baseline/native-app/prepare_native_app.py
+          python3 .baseline/input-editing/prepare_interaction_ui_tests.py
+          python3 .baseline/startup-fix/prepare_startup_tests.py
+          xcrun simctl list devices available -j > simulator-devices.json
+          python3 - <<'PY'
+          import json, os
+          data = json.load(open('simulator-devices.json'))
+          for runtime, devices in sorted(data['devices'].items(), reverse=True):
+              if '.iOS-' in runtime:
+                  for device in devices:
+                      if device.get('isAvailable') and 'iPhone' in device['name']:
+                          with open(os.environ['GITHUB_ENV'], 'a') as f:
+                              f.write('STARTUP_SIMULATOR=' + device['udid'] + '\n')
+                          raise SystemExit(0)
+          raise SystemExit('No iPhone simulator')
+          PY
+      - name: Observe baseline startup (failure is diagnostic, never a release)
+        id: baseline
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          cd .baseline
+          xcodegen generate --spec project-interaction-tests.json
+          xcodebuild -project AiKanaInteractionHarness.xcodeproj -scheme AiKanaInteractionHarness \
+            -configuration Debug -destination "platform=iOS Simulator,id=$STARTUP_SIMULATOR" \
+            -parallel-testing-enabled NO -derivedDataPath ui-build CODE_SIGNING_ALLOWED=NO \
+            -only-testing:AiKanaInteractionTests/StartupRegressionTests/testColdStartWithRealUnattachedUIKitProxy \
+            test 2>&1 | tee "$GITHUB_WORKSPACE/startup-baseline.log"
+      - name: Preserve diagnostic outcome and crash reports
+        if: always()
+        env:
+          BASELINE_OUTCOME: ${{ steps.baseline.outcome }}
+        run: |
+          printf '2.10.0 unmocked cold-start test outcome: %s\n' "$BASELINE_OUTCOME" > startup-outcome.txt
+          mkdir -p startup-crashes
+          find "$HOME/Library/Logs/DiagnosticReports" -maxdepth 2 -type f \( -name '*AiKana*.ips' -o -name '*AiKana*.crash' \) -exec cp {} startup-crashes/ \; || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: AiKana-2.10.0-cold-start-reproduction
+          path: |
+            startup-baseline.log
+            startup-outcome.txt
+            startup-crashes/
+          if-no-files-found: error
