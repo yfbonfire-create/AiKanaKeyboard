@@ -8,6 +8,7 @@ on:
       - 'native-app/**'
       - 'input-editing/**'
       - 'manual-google/**'
+      - 'startup-fix/**'
       - '.github/workflows/keyboard-native.yml'
 
 permissions:
@@ -27,7 +28,7 @@ jobs:
       - name: Validate input rules and exact compact layout
         run: |
           set -euo pipefail
-          python3 -m py_compile input-editing/*.py native-app/*.py manual-google/*.py
+          python3 -m py_compile input-editing/*.py native-app/*.py manual-google/*.py startup-fix/*.py
           mkdir -p .input-test/KeyboardExtension
           cp KeyboardExtension/KeyboardViewController.swift KeyboardExtension/KanaModifierChoices.swift .input-test/KeyboardExtension/
           python3 input-editing/patch_keyboard.py .input-test | tee native-input-tests.log
@@ -44,7 +45,7 @@ jobs:
           brew install bazelisk xcodegen
           python3 -m venv .build-tools
           .build-tools/bin/pip install PyYAML==6.0.3
-      - name: Validate manual Google, Latin spellings and UIKit input regressions
+      - name: Validate cold startup, Google privacy and UIKit input regressions
         run: |
           set -euo pipefail
           python3 - <<'PY'
@@ -52,12 +53,13 @@ jobs:
           import shutil, json
           target = Path('.ui-validation')
           target.mkdir()
-          for name in ['App', 'KeyboardExtension', 'input-editing', 'native-app', 'manual-google']:
+          for name in ['App', 'KeyboardExtension', 'input-editing', 'native-app', 'manual-google', 'startup-fix']:
               shutil.copytree(name, target/name)
           shutil.copy2('project.yml', target/'project.yml')
           (target/'NativeMozc').mkdir()
-          # Simulator tests inject only the Mozc and network transports. The
-          # production controller, client parser, buttons and UITextView are real.
+          # Interaction tests use a real UITextView; the additional startup
+          # cases use the actual unattached UIKit textDocumentProxy, NOT a mock.
+          # Mozc is tested separately below with its real dictionary.
           (target/'NativeMozc/link-manifest.json').write_text(json.dumps({'link_flags': []}))
           PY
           .build-tools/bin/python .ui-validation/native-app/prepare_native_app.py
@@ -66,6 +68,7 @@ jobs:
           python3 .ui-validation/input-editing/prepare_interaction_ui_tests.py
           python3 .ui-validation/input-editing/prepare_raw_commit_tests.py
           python3 .ui-validation/manual-google/prepare_google_ui_tests.py
+          python3 .ui-validation/startup-fix/prepare_startup_tests.py
           xcrun simctl list devices available -j > simulator-devices.json
           DEVICE_ID=$(python3 - <<'PY'
           import json
@@ -87,9 +90,11 @@ jobs:
             2>&1 | tee "$GITHUB_WORKSPACE/native-ui-tests.log"
           grep -q "RawCommitRegressionTests.*passed" "$GITHUB_WORKSPACE/native-ui-tests.log"
           grep -q "GoogleCandidateUITests.*passed" "$GITHUB_WORKSPACE/native-ui-tests.log"
+          grep -q "StartupRegressionTests.*passed" "$GITHUB_WORKSPACE/native-ui-tests.log"
           echo UIKIT_INTERACTION_TESTS_PASS | tee -a "$GITHUB_WORKSPACE/native-ui-tests.log"
           echo QUEUED_HOST_RAW_COMMIT_TESTS_PASS | tee -a "$GITHUB_WORKSPACE/native-ui-tests.log"
           echo MANUAL_GOOGLE_UI_TESTS_PASS | tee -a "$GITHUB_WORKSPACE/native-ui-tests.log"
+          echo UNATTACHED_HOST_COLD_START_TESTS_PASS | tee -a "$GITHUB_WORKSPACE/native-ui-tests.log"
       - name: Check Google service with a fixed public sample
         run: python3 manual-google/probe_service.py | tee native-google-connectivity.log
       - name: Checkout pinned Mozc and prepare integration
@@ -182,8 +187,8 @@ jobs:
           for folder, identifier in [(app, 'jp.aikana.keyboard.v2'), (ext, 'jp.aikana.keyboard.v2.extension')]:
               info = plistlib.loads((folder/'Info.plist').read_bytes())
               assert info['CFBundleIdentifier'] == identifier
-              assert info['CFBundleShortVersionString'] == '2.10.0'
-              assert info['CFBundleVersion'] == '18'
+              assert info['CFBundleShortVersionString'] == '2.10.1'
+              assert info['CFBundleVersion'] == '19'
           info = plistlib.loads((ext/'Info.plist').read_bytes())
           assert info['NSExtension']['NSExtensionAttributes']['RequestsOpenAccess'] is True
           info = json.loads((ext/'build-info.json').read_text())
@@ -196,20 +201,22 @@ jobs:
           assert 'COMPACT_INTERACTION_PASS' in inputs and 'RAW_COMMIT_EXPLICIT_INSERT_PASS' in inputs
           ui = Path('native-ui-tests.log').read_text()
           assert 'UIKIT_INTERACTION_TESTS_PASS' in ui and 'QUEUED_HOST_RAW_COMMIT_TESTS_PASS' in ui
-          assert 'MANUAL_GOOGLE_UI_TESTS_PASS' in ui
+          assert 'MANUAL_GOOGLE_UI_TESTS_PASS' in ui and 'UNATTACHED_HOST_COLD_START_TESTS_PASS' in ui
           google = Path('native-google-tests.log').read_text()
           assert 'GOOGLE_CANDIDATE_RULES_PASS' in google and 'LATIN_SPELLINGS_PASS' in google
-          print('NATIVE_MOZC_MANUAL_GOOGLE_LATIN_AND_RAW_COMMIT_VERIFIED')
+          source = Path('native-sources/KeyboardViewController.swift').read_text()
+          assert 'editingProxy.documentIdentifier' not in source
+          print('NATIVE_MOZC_COLD_START_MANUAL_GOOGLE_LATIN_AND_RAW_COMMIT_VERIFIED')
           PY
           mkdir -p dist/Payload
           cp -R "$APP" dist/Payload/
-          (cd dist && zip -qry AiKanaKeyboard-2.10.0-native-Mozc-unsigned.ipa Payload)
-          unzip -t dist/AiKanaKeyboard-2.10.0-native-Mozc-unsigned.ipa
+          (cd dist && zip -qry AiKanaKeyboard-2.10.1-native-Mozc-unsigned.ipa Payload)
+          unzip -t dist/AiKanaKeyboard-2.10.1-native-Mozc-unsigned.ipa
           shasum -a 256 dist/*.ipa > dist/SHA256SUMS.txt
       - name: Upload native IPA
         uses: actions/upload-artifact@v4
         with:
-          name: AiKanaKeyboard-2.10.0-native-Mozc-unsigned-IPA
+          name: AiKanaKeyboard-2.10.1-native-Mozc-unsigned-IPA
           path: |
             dist/*.ipa
             dist/SHA256SUMS.txt
