@@ -45,20 +45,20 @@ runpy.run_path(str(root / 'manual-google/integrate.py'))['apply'](root)
 shelf = root / 'KeyboardExtension/AiKanaCandidateShelf.swift'
 text = shelf.read_text()
 text, count = re.subn(r'versionLabel.text = "AiKana [0-9.]+"',
-                     'versionLabel.text = "AiKana 2.10.0 | " + AiKanaNativeMozc.shared.displayStatus', text)
+                     'versionLabel.text = "AiKana 2.10.1 | " + AiKanaNativeMozc.shared.displayStatus', text)
 assert count == 1, 'Candidate version marker changed'
 anchor = '    func update(normal: [String], synonyms: [String], selected: String?) {'
 assert text.count(anchor) == 1
-text = text.replace(anchor, anchor + '\n        versionLabel.text = "AiKana 2.10.0 | " + AiKanaNativeMozc.shared.displayStatus')
+text = text.replace(anchor, anchor + '\n        versionLabel.text = "AiKana 2.10.1 | " + AiKanaNativeMozc.shared.displayStatus')
 assert 'fullNormal = Array(normal.prefix(300))' in text
 shelf.write_text(text)
 app = root / 'App/AiKanaApp.swift'
-text = re.sub(r'AiKanaKeyboard 2\.[0-9]+', 'AiKanaKeyboard 2.10.0', app.read_text())
+text = re.sub(r'AiKanaKeyboard 2\.[0-9]+', 'AiKanaKeyboard 2.10.1', app.read_text())
 app.write_text(text)
 
 project = yaml.safe_load((root / 'project.yml').read_text())
-project['settings']['base']['MARKETING_VERSION'] = '2.10.0'
-project['settings']['base']['CURRENT_PROJECT_VERSION'] = '18'
+project['settings']['base']['MARKETING_VERSION'] = '2.10.1'
+project['settings']['base']['CURRENT_PROJECT_VERSION'] = '19'
 project['targets']['AiKanaKeyboard']['settings']['base']['PRODUCT_BUNDLE_IDENTIFIER'] = 'jp.aikana.keyboard.v2'
 ext = project['targets']['AiKanaExtension']
 settings = ext['settings']['base']
@@ -88,4 +88,6 @@ assert source.index('if AiKanaInputBehavior.isLiteralOnly(reading)') < source.in
 assert 'case "無変換":' in source and 'editingProxy.adjustTextPosition(byCharacterOffset: pair.cursorOffset)' in source
 assert 'AiKanaKeyboardInteraction.action(identifier: sender.accessibilityIdentifier)' in source
 assert 'AiKanaLatinCandidates.augment' in source and source.count('googleClient?.fetch') == 1
-print('Native 2.10.0/18: manual Google lookup, offline Latin candidates, preserved explicit raw commit and compact keys')
+assert 'editingProxy.documentIdentifier' not in source, 'Do not force-bridge unavailable host identity'
+assert 'guard isViewLoaded else { return }' in source
+print('Native 2.10.1/19: lazy nil-safe host identity; manual Google, offline Latin, Mozc and raw-commit retained')
