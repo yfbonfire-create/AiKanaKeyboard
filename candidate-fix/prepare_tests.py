@@ -7,13 +7,15 @@ out = root/'.ui-harness'
 base = out/'InteractionUITests.swift'
 s = base.read_text()
 old = '    var documentIdentifier = UUID()'
-assert s.count(old) == 1
+# The raw-commit tests append a second, queued proxy. Instrument TextViewProxy
+# only; both original tests and their fault-injection fixture stay intact.
+assert s.count(old) == 2
 s = s.replace(old, '''    var rawDocumentIdentifier = UUID()
     var documentReads = 0
     var documentIdentifier: UUID {
         get { documentReads += 1; return rawDocumentIdentifier }
         set { rawDocumentIdentifier = newValue }
-    }''')
+    }''', 1)
 base.write_text(s)
 (out/'CandidateFixUITests.swift').write_text(r'''import UIKit
 import XCTest
@@ -73,7 +75,6 @@ final class CandidateFixUITests: XCTestCase {
         XCTAssertEqual(h.proxy.textView.text, "かな")
         XCTAssertNil(h.proxy.textView.markedTextRange)
     }
-
     func testConsentSendsOnceThenCandidateTapCommitsOnlyChosenText() {
         let h = Harness()
         h.controller.testingGoogleFullAccess = true
@@ -94,7 +95,6 @@ final class CandidateFixUITests: XCTestCase {
         XCTAssertEqual(h.proxy.textView.text, "佳名")
         XCTAssertNil(h.proxy.textView.markedTextRange)
     }
-
     func testFirstUseCancelledOnHostChangeCannotSendOldReading() {
         let h = Harness()
         h.controller.testingGoogleFullAccess = true
@@ -108,7 +108,6 @@ final class CandidateFixUITests: XCTestCase {
         XCTAssertEqual(calls, 0)
         XCTAssertFalse(UserDefaults.standard.bool(forKey: AiKanaGoogleCandidates.consentKey))
     }
-
     func testFullAccessRevokedWhileConsentVisibleDoesNotSend() {
         let h = Harness()
         h.controller.testingGoogleFullAccess = true
@@ -121,7 +120,6 @@ final class CandidateFixUITests: XCTestCase {
         XCTAssertFalse(UserDefaults.standard.bool(forKey: AiKanaGoogleCandidates.consentKey))
         XCTAssertEqual(h.proxy.textView.text, "かな")
     }
-
     func testInlineRevokeAndAlreadyConsentedLookupNeverPresentController() {
         let h = Harness()
         h.controller.testingGoogleFullAccess = true
@@ -136,7 +134,6 @@ final class CandidateFixUITests: XCTestCase {
         XCTAssertFalse(UserDefaults.standard.bool(forKey: AiKanaGoogleCandidates.consentKey))
         XCTAssertNil(button(h, "googleCandidate:佳名"))
     }
-
     func testRepeatCancelAndKeyboardHideDoNotLoseComposition() {
         let h = Harness()
         h.controller.testingGoogleFullAccess = true
@@ -155,7 +152,6 @@ final class CandidateFixUITests: XCTestCase {
         XCTAssertEqual(calls, 0)
         XCTAssertEqual(h.proxy.documentReads, 0)
     }
-
     func testEnglishPrefixStaysMarkedAndAndroidCanBeSelectedOffline() {
         let h = Harness()
         h.controller.testingGoogleFullAccess = false
@@ -169,7 +165,6 @@ final class CandidateFixUITests: XCTestCase {
         XCTAssertNil(h.proxy.textView.markedTextRange)
         XCTAssertEqual(calls, 0)
     }
-
     func testEnglishHelloSelectionAndRawCommit() {
         let h = Harness()
         enterEnglish(h, "hel")
@@ -182,7 +177,6 @@ final class CandidateFixUITests: XCTestCase {
         XCTAssertNil(h.proxy.textView.markedTextRange)
         XCTAssertEqual(h.control("inputSpace").title(for: .normal), "空白")
     }
-
     func testPreviouslySelectedCompletionDoesNotAutofillOnConfirm() {
         let h = Harness()
         enterEnglish(h, "hel"); choose(h, "hello")
@@ -192,7 +186,6 @@ final class CandidateFixUITests: XCTestCase {
         XCTAssertEqual(h.proxy.textView.text, "hello hel")
         XCTAssertNil(h.proxy.textView.markedTextRange)
     }
-
     func testEnglishBackspaceAndModeSwitchKeepText() {
         let h = Harness()
         enterEnglish(h, "hell")
@@ -203,7 +196,6 @@ final class CandidateFixUITests: XCTestCase {
         XCTAssertNil(h.proxy.textView.markedTextRange)
         XCTAssertNotNil(h.key("#"))
     }
-
     func testKanaPrefixAddsAndroidBeforeWholeReadingIsTyped() {
         let h = Harness()
         h.flick(h.key("あ"))
@@ -215,7 +207,6 @@ final class CandidateFixUITests: XCTestCase {
         XCTAssertEqual(h.proxy.textView.text, "Android")
         XCTAssertEqual(h.buttons.count, 20)
     }
-
     func testEnglishCaseDeduplicationAndBounds() {
         let lower = AiKanaWordPrediction.suggestions(reading: "hel", system: ["hello", "help", "x"], learned: [:])
         XCTAssertEqual(lower.first, "hel")
@@ -230,7 +221,6 @@ final class CandidateFixUITests: XCTestCase {
         XCTAssertTrue(AiKanaLatinCandidates.prefixCandidates(for: "アンド").contains("Android"))
         XCTAssertTrue(AiKanaLatinCandidates.prefixCandidates(for: "あ").isEmpty)
     }
-
     func testSystemEnglishDictionaryRequestCompletesWithoutNetwork() async {
         let engine = AiKanaWordPrediction()
         let done = expectation(description: "Local English dictionary completes")
