@@ -18,20 +18,42 @@
           return hasFullAccess
       }
 
+      private func googleDocumentIdentifier() -> UUID? {
+          guard isViewLoaded, !composingText.isEmpty,
+                let proxy = editingProxy as? NSObject else { return nil }
+          // This is the PUBLIC documentIdentifier getter, not private API.
+          // UIKit declares UUID nonoptional, but an unattached remote proxy can
+          // return nil. Read the Objective-C object first: calling the Swift
+          // UUID property directly would force a nonnull Foundation bridge.
+          let getter = NSSelectorFromString("documentIdentifier")
+          guard proxy.responds(to: getter),
+                let object = proxy.perform(getter)?.takeUnretainedValue(),
+                let identifier = object as? NSUUID else { return nil }
+          return identifier as UUID
+      }
+
       private func clearGoogleCandidates() {
           googleRequestToken = nil
           googleClient?.cancel()
           googleWords = []
+          googleObservedDocument = nil
           cachedReading = ""
           candidateShelf.setNetworkLookup(enabled: false, loading: false, values: [])
       }
 
       private func synchronizeGoogleContext() {
-          let document = editingProxy.documentIdentifier
-          if googleObservedReading != composingText || googleObservedDocument != document {
+          // Constructing/showing the keyboard and ordinary typing must not ask
+          // an unconnected host for its nonoptional document UUID.
+          guard isViewLoaded else { return }
+          if googleObservedReading != composingText {
               clearGoogleCandidates()
               googleObservedReading = composingText
-              googleObservedDocument = document
+          }
+          // Identity checks become relevant ONLY after an explicit network
+          // action captured an identity. Never read the proxy on an idle launch.
+          if let observed = googleObservedDocument,
+             googleDocumentIdentifier() != observed {
+              clearGoogleCandidates()
           }
           candidateShelf.setNetworkLookup(
               enabled: AiKanaGoogleCandidates.isEligible(composingText),
@@ -52,13 +74,17 @@
               showKeyboardNotice(AiKanaGoogleCandidates.Failure.reading.localizedDescription)
               return
           }
-          guard googleFullAccess, editingProxy.isSecureTextEntry != true else {
+          guard googleFullAccess else {
               showKeyboardNotice("ネット候補には設定の「フルアクセスを許可」が必要です")
               return
           }
+          guard let document = googleDocumentIdentifier() else {
+              showKeyboardNotice("入力先の準備ができていません。文字を入力してから候補追加を押してください")
+              return
+          }
+          guard editingProxy.isSecureTextEntry != true else { return }
           guard googleRequestToken == nil, !googleConsentPromptVisible else { return }
           let reading = composingText
-          let document = editingProxy.documentIdentifier
           guard UserDefaults.standard.bool(forKey: AiKanaGoogleCandidates.consentKey) else {
               googleConsentPromptVisible = true
               let alert = UIAlertController(title: "Googleの候補を追加",
@@ -72,7 +98,7 @@
                   self.googleConsentPromptVisible = false
                   UserDefaults.standard.set(true, forKey: AiKanaGoogleCandidates.consentKey)
                   guard self.composingText == reading,
-                        self.editingProxy.documentIdentifier == document else { return }
+                        self.googleDocumentIdentifier() == document else { return }
                   self.beginGoogleLookup(reading: reading, document: document)
               })
               present(alert, animated: true)
@@ -83,7 +109,7 @@
 
       private func beginGoogleLookup(reading: String, document: UUID) {
           guard googleFullAccess, UserDefaults.standard.bool(forKey: AiKanaGoogleCandidates.consentKey),
-                composingText == reading, editingProxy.documentIdentifier == document,
+                composingText == reading, googleDocumentIdentifier() == document,
                 AiKanaGoogleCandidates.isEligible(reading), googleRequestToken == nil else { return }
           guard Date().timeIntervalSince(googleLastRequest) >= 2 else {
               showKeyboardNotice("連続取得を防止しています。少し間を空けて押してください")
@@ -91,12 +117,14 @@
           }
           googleLastRequest = Date()
           let token = UUID()
+          googleObservedReading = reading
+          googleObservedDocument = document
           googleRequestToken = token
           synchronizeGoogleContext()
           let completion: (Result<[String], Error>) -> Void = { [weak self] result in
               guard let self, self.googleRequestToken == token,
                     self.composingText == reading,
-                    self.editingProxy.documentIdentifier == document else { return }
+                    self.googleDocumentIdentifier() == document else { return }
               self.googleRequestToken = nil
               guard self.googleFullAccess,
                     UserDefaults.standard.bool(forKey: AiKanaGoogleCandidates.consentKey) else {
