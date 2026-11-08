@@ -110,9 +110,24 @@ jobs:
         run: |
           set -euo pipefail
           cd mozc-native/src
-          bazelisk build --config=oss_macos -c opt --jobs=3 --verbose_failures \
-            //ios:aikana_native_smoke //data_manager/oss:mozc.data \
-            2>&1 | tee "$GITHUB_WORKSPACE/native-host-build.log"
+          build_log="$GITHUB_WORKSPACE/native-host-build.log"
+          for attempt in 1 2 3; do
+            if bazelisk build --config=oss_macos -c opt --jobs=3 --verbose_failures \
+              //ios:aikana_native_smoke //data_manager/oss:mozc.data \
+              2>&1 | tee "$build_log.attempt"; then
+              cat "$build_log.attempt" >> "$build_log"
+              break
+            else
+              build_status=$?
+              cat "$build_log.attempt" >> "$build_log"
+              if [ "$attempt" -eq 3 ] || ! grep -Eq 'Error downloading.*GET returned (500|502|503|504)' "$build_log.attempt"; then
+                exit "$build_status"
+              fi
+              echo "Temporary Bazel dependency download error. Retrying after $((attempt * 15)) seconds."
+              sleep "$((attempt * 15))"
+            fi
+          done
+          rm -f "$build_log.attempt"
           mkdir -p "$GITHUB_WORKSPACE/NativeMozc" "$RUNNER_TEMP/aikana-mozc-profile"
           cp bazel-bin/data_manager/oss/mozc.data "$GITHUB_WORKSPACE/NativeMozc/mozc.data"
           bazel-bin/ios/aikana_native_smoke "$GITHUB_WORKSPACE/NativeMozc/mozc.data" \
