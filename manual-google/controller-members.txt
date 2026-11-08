@@ -1,0 +1,141 @@
+      // Google lookup is deliberately separate from Mozc's automatic prediction.
+      private var googleClient: AiKanaGoogleClient?
+      private var googleRequestToken: UUID?
+      private var googleWords: [String] = []
+      private var googleObservedReading = ""
+      private var googleObservedDocument: UUID?
+      private var googleLastRequest = Date.distantPast
+      private var googleConsentPromptVisible = false
+      #if AIKANA_UI_TESTS
+      var testingGoogleFullAccess: Bool?
+      var testingGoogleFetch: ((String, @escaping (Result<[String], Error>) -> Void) -> Void)?
+      #endif
+
+      private var googleFullAccess: Bool {
+          #if AIKANA_UI_TESTS
+          if let access = testingGoogleFullAccess { return access }
+          #endif
+          return hasFullAccess
+      }
+
+      private func clearGoogleCandidates() {
+          googleRequestToken = nil
+          googleClient?.cancel()
+          googleWords = []
+          cachedReading = ""
+          candidateShelf.setNetworkLookup(enabled: false, loading: false, values: [])
+      }
+
+      private func synchronizeGoogleContext() {
+          let document = editingProxy.documentIdentifier
+          if googleObservedReading != composingText || googleObservedDocument != document {
+              clearGoogleCandidates()
+              googleObservedReading = composingText
+              googleObservedDocument = document
+          }
+          candidateShelf.setNetworkLookup(
+              enabled: AiKanaGoogleCandidates.isEligible(composingText),
+              loading: googleRequestToken != nil, values: Set(googleWords))
+      }
+
+      override func selectionDidChange(_ textInput: UITextInput?) {
+          super.selectionDidChange(textInput)
+          // Moving to another selection must not attach an old result, even
+          // when the user later returns to exactly the same reading (A-B-A).
+          clearGoogleCandidates()
+          synchronizeGoogleContext()
+      }
+
+      @objc private func requestGoogleCandidates() {
+          synchronizeGoogleContext()
+          guard AiKanaGoogleCandidates.isEligible(composingText) else {
+              showKeyboardNotice(AiKanaGoogleCandidates.Failure.reading.localizedDescription)
+              return
+          }
+          guard googleFullAccess, editingProxy.isSecureTextEntry != true else {
+              showKeyboardNotice("ネット候補には設定の「フルアクセスを許可」が必要です")
+              return
+          }
+          guard googleRequestToken == nil, !googleConsentPromptVisible else { return }
+          let reading = composingText
+          let document = editingProxy.documentIdentifier
+          guard UserDefaults.standard.bool(forKey: AiKanaGoogleCandidates.consentKey) else {
+              googleConsentPromptVisible = true
+              let alert = UIAlertController(title: "Googleの候補を追加",
+                  message: "「候補追加」を押した時だけ、未確定の読みをGoogleへ送信します。前後の文章・定型文・クリップボードは送信しません。通信先にはIPアドレス等も伝わります。氏名や個人的な文章を含む場合は送信しないでください。自動通信は行いません。許可は⚙の「ネット候補」で取り消せます。",
+                  preferredStyle: .alert)
+              alert.addAction(UIAlertAction(title: "キャンセル", style: .cancel) { [weak self] _ in
+                  self?.googleConsentPromptVisible = false
+              })
+              alert.addAction(UIAlertAction(title: "同意して取得", style: .default) { [weak self] _ in
+                  guard let self else { return }
+                  self.googleConsentPromptVisible = false
+                  UserDefaults.standard.set(true, forKey: AiKanaGoogleCandidates.consentKey)
+                  guard self.composingText == reading,
+                        self.editingProxy.documentIdentifier == document else { return }
+                  self.beginGoogleLookup(reading: reading, document: document)
+              })
+              present(alert, animated: true)
+              return
+          }
+          beginGoogleLookup(reading: reading, document: document)
+      }
+
+      private func beginGoogleLookup(reading: String, document: UUID) {
+          guard googleFullAccess, UserDefaults.standard.bool(forKey: AiKanaGoogleCandidates.consentKey),
+                composingText == reading, editingProxy.documentIdentifier == document,
+                AiKanaGoogleCandidates.isEligible(reading), googleRequestToken == nil else { return }
+          guard Date().timeIntervalSince(googleLastRequest) >= 2 else {
+              showKeyboardNotice("連続取得を防止しています。少し間を空けて押してください")
+              return
+          }
+          googleLastRequest = Date()
+          let token = UUID()
+          googleRequestToken = token
+          synchronizeGoogleContext()
+          let completion: (Result<[String], Error>) -> Void = { [weak self] result in
+              guard let self, self.googleRequestToken == token,
+                    self.composingText == reading,
+                    self.editingProxy.documentIdentifier == document else { return }
+              self.googleRequestToken = nil
+              guard self.googleFullAccess,
+                    UserDefaults.standard.bool(forKey: AiKanaGoogleCandidates.consentKey) else {
+                  self.clearGoogleCandidates()
+                  self.refreshCandidates()
+                  return
+              }
+              switch result {
+              case .success(let values):
+                  let local = self.normalCandidates(for: reading)
+                  self.googleWords = AiKanaGoogleCandidates.additions(values, excluding: local)
+                  self.cachedReading = ""
+                  self.refreshCandidates()
+                  self.showKeyboardNotice(self.googleWords.isEmpty ? "新しい候補はありません" :
+                      "ネット候補を\(self.googleWords.count)件追加しました")
+              case .failure(let error):
+                  self.synchronizeGoogleContext()
+                  self.showKeyboardNotice(error.localizedDescription)
+              }
+          }
+          #if AIKANA_UI_TESTS
+          if let fetch = testingGoogleFetch { fetch(reading, completion); return }
+          #endif
+          if googleClient == nil { googleClient = AiKanaGoogleClient() }
+          googleClient?.fetch(reading, completion: completion)
+      }
+
+      private func showGooglePrivacySettings() {
+          let permitted = UserDefaults.standard.bool(forKey: AiKanaGoogleCandidates.consentKey)
+          let alert = UIAlertController(title: "ネット候補（Google）",
+              message: "現在：\(permitted ? "手動取得を許可" : "未許可")\n\n入力だけでは通信しません。候補欄の「候補追加」を押した時だけ未確定の読みをGoogleに送ります。結果は現在の入力中のみ保持します。検索・類語取得ではなく日本語変換です。",
+              preferredStyle: .alert)
+          if permitted {
+              alert.addAction(UIAlertAction(title: "許可を取り消す", style: .destructive) { [weak self] _ in
+                  UserDefaults.standard.removeObject(forKey: AiKanaGoogleCandidates.consentKey)
+                  self?.clearGoogleCandidates()
+                  self?.refreshCandidates()
+              })
+          }
+          alert.addAction(UIAlertAction(title: "閉じる", style: .cancel))
+          present(alert, animated: true)
+      }
