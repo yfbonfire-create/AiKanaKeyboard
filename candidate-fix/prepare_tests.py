@@ -1,0 +1,253 @@
+#!/usr/bin/env python3
+from pathlib import Path
+import json
+
+root = Path(__file__).resolve().parent.parent
+out = root/'.ui-harness'
+base = out/'InteractionUITests.swift'
+s = base.read_text()
+old = '    var documentIdentifier = UUID()'
+assert s.count(old) == 1
+s = s.replace(old, '''    var rawDocumentIdentifier = UUID()
+    var documentReads = 0
+    var documentIdentifier: UUID {
+        get { documentReads += 1; return rawDocumentIdentifier }
+        set { rawDocumentIdentifier = newValue }
+    }''')
+base.write_text(s)
+(out/'CandidateFixUITests.swift').write_text(r'''import UIKit
+import XCTest
+@testable import AiKanaInteractionHarness
+
+@MainActor
+final class CandidateFixUITests: XCTestCase {
+    typealias Harness = InteractionUITests.Harness
+    override func setUp() {
+        super.setUp()
+        UserDefaults.standard.removeObject(forKey: AiKanaGoogleCandidates.consentKey)
+    }
+    override func tearDown() {
+        UserDefaults.standard.removeObject(forKey: AiKanaGoogleCandidates.consentKey)
+        super.tearDown()
+    }
+    func buttons(_ view: UIView) -> [UIButton] {
+        var result = view.subviews.flatMap(buttons)
+        if let b = view as? UIButton { result.append(b) }
+        return result
+    }
+    func button(_ h: Harness, _ id: String) -> UIButton? {
+        buttons(h.controller.view).first { $0.accessibilityIdentifier == id }
+    }
+    func lookup(_ h: Harness) { h.tap(button(h, "googleCandidateLookup")!) }
+    func kana(_ h: Harness) { h.flick(h.key("か")); h.flick(h.key("な")) }
+    func enterEnglish(_ h: Harness, _ word: String) {
+        h.tap(h.control("inputMode"))
+        for letter in word { h.tap(h.key(String(letter))) }
+    }
+    func choose(_ h: Harness, _ word: String, file: StaticString = #filePath, line: UInt = #line) {
+        let value = buttons(h.controller.view).first { $0.title(for: .normal) == word }
+        XCTAssertNotNil(value, "Missing candidate: \(word)", file: file, line: line)
+        if let value { h.tap(value) }
+    }
+
+    func testFirstUseShowsInlineConsentWithoutModalOrRemoteIdentityRead() {
+        let h = Harness()
+        h.controller.testingGoogleFullAccess = true
+        var requests = 0
+        h.controller.testingGoogleFetch = { _, _ in requests += 1 }
+        kana(h); lookup(h)
+        XCTAssertNotNil(button(h, "googlePanelAccept"))
+        XCTAssertNil(h.controller.presentedViewController)
+        XCTAssertEqual(h.proxy.documentReads, 0)
+        XCTAssertEqual(h.proxy.textView.text, "かな")
+        XCTAssertNotNil(h.proxy.textView.markedTextRange)
+        XCTAssertEqual(requests, 0)
+        let panel = button(h, "googlePanelAccept")!.superview!.superview!.superview!
+        h.controller.view.layoutIfNeeded()
+        XCTAssertLessThanOrEqual(panel.frame.height, h.controller.view.bounds.height + 1)
+        h.tap(button(h, "googlePanelCancel")!)
+        XCTAssertNil(button(h, "googlePanelAccept"))
+        XCTAssertFalse(UserDefaults.standard.bool(forKey: AiKanaGoogleCandidates.consentKey))
+        XCTAssertEqual(h.proxy.textView.text, "かな")
+        h.tap(h.control("inputSpace"))
+        XCTAssertEqual(h.proxy.textView.text, "かな")
+        XCTAssertNil(h.proxy.textView.markedTextRange)
+    }
+
+    func testConsentSendsOnceThenCandidateTapCommitsOnlyChosenText() {
+        let h = Harness()
+        h.controller.testingGoogleFullAccess = true
+        var readings: [String] = []
+        h.controller.testingGoogleFetch = { reading, done in
+            readings.append(reading); done(.success(["佳名"]))
+        }
+        kana(h); lookup(h)
+        h.tap(button(h, "googlePanelAccept")!)
+        XCTAssertEqual(readings, ["かな"])
+        XCTAssertEqual(h.proxy.documentReads, 0)
+        XCTAssertNil(h.controller.presentedViewController)
+        XCTAssertNil(button(h, "googlePanelAccept"))
+        XCTAssertEqual(h.proxy.textView.text, "かな")
+        let candidate = button(h, "googleCandidate:佳名")
+        XCTAssertNotNil(candidate)
+        if let candidate { h.tap(candidate) }
+        XCTAssertEqual(h.proxy.textView.text, "佳名")
+        XCTAssertNil(h.proxy.textView.markedTextRange)
+    }
+
+    func testFirstUseCancelledOnHostChangeCannotSendOldReading() {
+        let h = Harness()
+        h.controller.testingGoogleFullAccess = true
+        var calls = 0
+        h.controller.testingGoogleFetch = { _, _ in calls += 1 }
+        kana(h); lookup(h)
+        let oldAccept = button(h, "googlePanelAccept")!
+        h.controller.selectionDidChange(nil)
+        XCTAssertNil(button(h, "googlePanelAccept"))
+        h.tap(oldAccept)
+        XCTAssertEqual(calls, 0)
+        XCTAssertFalse(UserDefaults.standard.bool(forKey: AiKanaGoogleCandidates.consentKey))
+    }
+
+    func testFullAccessRevokedWhileConsentVisibleDoesNotSend() {
+        let h = Harness()
+        h.controller.testingGoogleFullAccess = true
+        var calls = 0
+        h.controller.testingGoogleFetch = { _, _ in calls += 1 }
+        kana(h); lookup(h)
+        h.controller.testingGoogleFullAccess = false
+        h.tap(button(h, "googlePanelAccept")!)
+        XCTAssertEqual(calls, 0)
+        XCTAssertFalse(UserDefaults.standard.bool(forKey: AiKanaGoogleCandidates.consentKey))
+        XCTAssertEqual(h.proxy.textView.text, "かな")
+    }
+
+    func testInlineRevokeAndAlreadyConsentedLookupNeverPresentController() {
+        let h = Harness()
+        h.controller.testingGoogleFullAccess = true
+        UserDefaults.standard.set(true, forKey: AiKanaGoogleCandidates.consentKey)
+        h.controller.testingGoogleFetch = { _, done in done(.success(["佳名"])) }
+        kana(h); lookup(h)
+        XCTAssertNotNil(button(h, "googleCandidate:佳名"))
+        h.flick(h.key("⚙"))
+        h.tap(h.key("ネット候補"))
+        XCTAssertNil(h.controller.presentedViewController)
+        h.tap(button(h, "googlePanelRevoke")!)
+        XCTAssertFalse(UserDefaults.standard.bool(forKey: AiKanaGoogleCandidates.consentKey))
+        XCTAssertNil(button(h, "googleCandidate:佳名"))
+    }
+
+    func testRepeatCancelAndKeyboardHideDoNotLoseComposition() {
+        let h = Harness()
+        h.controller.testingGoogleFullAccess = true
+        var calls = 0
+        h.controller.testingGoogleFetch = { _, _ in calls += 1 }
+        kana(h)
+        for _ in 0..<10 {
+            lookup(h)
+            XCTAssertNotNil(button(h, "googlePanelAccept"))
+            h.tap(button(h, "googlePanelCancel")!)
+        }
+        lookup(h)
+        h.controller.viewWillDisappear(false)
+        XCTAssertNil(button(h, "googlePanelAccept"))
+        XCTAssertEqual(h.proxy.textView.text, "かな")
+        XCTAssertEqual(calls, 0)
+        XCTAssertEqual(h.proxy.documentReads, 0)
+    }
+
+    func testEnglishPrefixStaysMarkedAndAndroidCanBeSelectedOffline() {
+        let h = Harness()
+        h.controller.testingGoogleFullAccess = false
+        var calls = 0
+        h.controller.testingGoogleFetch = { _, _ in calls += 1 }
+        enterEnglish(h, "and")
+        XCTAssertEqual(h.proxy.textView.text, "and")
+        XCTAssertNotNil(h.proxy.textView.markedTextRange)
+        choose(h, "Android")
+        XCTAssertEqual(h.proxy.textView.text, "Android")
+        XCTAssertNil(h.proxy.textView.markedTextRange)
+        XCTAssertEqual(calls, 0)
+    }
+
+    func testEnglishHelloSelectionAndRawCommit() {
+        let h = Harness()
+        enterEnglish(h, "hel")
+        choose(h, "hello")
+        XCTAssertEqual(h.proxy.textView.text, "hello")
+        h.tap(h.control("inputSpace"))
+        for letter in "hel" { h.tap(h.key(String(letter))) }
+        h.tap(h.control("inputSpace"))
+        XCTAssertEqual(h.proxy.textView.text, "hello hel")
+        XCTAssertNil(h.proxy.textView.markedTextRange)
+        XCTAssertEqual(h.control("inputSpace").title(for: .normal), "空白")
+    }
+
+    func testPreviouslySelectedCompletionDoesNotAutofillOnConfirm() {
+        let h = Harness()
+        enterEnglish(h, "hel"); choose(h, "hello")
+        h.tap(h.control("inputSpace"))
+        for letter in "hel" { h.tap(h.key(String(letter))) }
+        h.tap(h.control("inputCommit"))
+        XCTAssertEqual(h.proxy.textView.text, "hello hel")
+        XCTAssertNil(h.proxy.textView.markedTextRange)
+    }
+
+    func testEnglishBackspaceAndModeSwitchKeepText() {
+        let h = Harness()
+        enterEnglish(h, "hell")
+        h.tap(h.key("⌫"))
+        XCTAssertEqual(h.proxy.textView.text, "hel")
+        h.tap(h.control("inputMode"))
+        XCTAssertEqual(h.proxy.textView.text, "hel")
+        XCTAssertNil(h.proxy.textView.markedTextRange)
+        XCTAssertNotNil(h.key("#"))
+    }
+
+    func testKanaPrefixAddsAndroidBeforeWholeReadingIsTyped() {
+        let h = Harness()
+        h.flick(h.key("あ"))
+        h.flick(h.key("わ"), CGPoint(x: 0, y: -40))
+        h.flick(h.key("た"), CGPoint(x: 0, y: 40))
+        h.flick(h.control("kanaModifier"), CGPoint(x: -40, y: 0))
+        XCTAssertEqual(h.proxy.textView.text, "あんど")
+        choose(h, "Android")
+        XCTAssertEqual(h.proxy.textView.text, "Android")
+        XCTAssertEqual(h.buttons.count, 20)
+    }
+
+    func testEnglishCaseDeduplicationAndBounds() {
+        let lower = AiKanaWordPrediction.suggestions(reading: "hel", system: ["hello", "help", "x"], learned: [:])
+        XCTAssertEqual(lower.first, "hel")
+        XCTAssertTrue(lower.contains("hello")); XCTAssertTrue(lower.contains("help"))
+        XCTAssertEqual(Set(lower).count, lower.count)
+        XCTAssertFalse(lower.contains("x"))
+        let upper = AiKanaWordPrediction.suggestions(reading: "HEL", system: ["hello"], learned: [:])
+        XCTAssertTrue(upper.contains("HELLO"))
+        let title = AiKanaWordPrediction.suggestions(reading: "Hel", system: ["hello"], learned: [:])
+        XCTAssertTrue(title.contains("Hello"))
+        XCTAssertEqual(AiKanaWordPrediction.suggestions(reading: "h", system: ["hello"], learned: [:]), ["h"])
+        XCTAssertTrue(AiKanaLatinCandidates.prefixCandidates(for: "アンド").contains("Android"))
+        XCTAssertTrue(AiKanaLatinCandidates.prefixCandidates(for: "あ").isEmpty)
+    }
+
+    func testSystemEnglishDictionaryRequestCompletesWithoutNetwork() async {
+        let engine = AiKanaWordPrediction()
+        let done = expectation(description: "Local English dictionary completes")
+        engine.request("hel") { reading in
+            XCTAssertEqual(reading, "hel")
+            XCTAssertTrue(Thread.isMainThread)
+            let words = AiKanaWordPrediction.suggestions(reading: reading, system: engine.cached(reading), learned: [:])
+            XCTAssertTrue(words.contains("hello"))
+            done.fulfill()
+        }
+        await fulfillment(of: [done], timeout: 10)
+        engine.cancel()
+    }
+}
+''')
+path = root/'project-interaction-tests.json'
+project = json.loads(path.read_text())
+project['targets']['AiKanaInteractionTests']['sources'].append({'path': '.ui-harness/CandidateFixUITests.swift'})
+path.write_text(json.dumps(project, indent=2))
+print('CANDIDATE_FIX_TESTS_PREPARED: first-use consent, no UUID reads, manual-only network, English and kana prefix completion')
