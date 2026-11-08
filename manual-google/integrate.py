@@ -14,7 +14,24 @@ def once(text, old, new, label):
 def apply(root: Path):
     folder = Path(__file__).resolve().parent
     runpy.run_path(str(folder/'patch_manual_google.py'))['apply'](root)
-    shutil.copyfile(folder/'AiKanaLatinCandidates.swift', root/'KeyboardExtension/AiKanaLatinCandidates.swift')
+    latin = root/'KeyboardExtension/AiKanaLatinCandidates.swift'
+    shutil.copyfile(folder/'AiKanaLatinCandidates.swift', latin)
+    # ICU Katakana-Hiragana transliteration expands ー to a vowel in some
+    # readings (エーピーアイ -> ええぴいあい). A script-only mapping preserves
+    # the dictionary reading exactly while still normalizing half-width kana.
+    old = '''        let wide = reading.applyingTransform(.fullwidthToHalfwidth, reverse: true) ?? reading
+        return (wide.applyingTransform(.hiraganaToKatakana, reverse: true) ?? wide)
+            .precomposedStringWithCanonicalMapping'''
+    new = '''        let wide = reading.folding(options: .widthInsensitive, locale: Locale(identifier: "ja_JP"))
+            .precomposedStringWithCanonicalMapping
+        let scalars = wide.unicodeScalars.map { scalar -> Unicode.Scalar in
+            if (0x30A1...0x30F6).contains(scalar.value) {
+                return Unicode.Scalar(scalar.value - 0x60)!
+            }
+            return scalar
+        }
+        return String(String.UnicodeScalarView(scalars))'''
+    latin.write_text(once(latin.read_text(), old, new, 'preserve prolonged sound mark'))
     controller = root/'KeyboardExtension/KeyboardViewController.swift'
     text = controller.read_text()
     text = once(text, 'let normal = normalCandidates(for: composingText)',
@@ -30,9 +47,7 @@ def apply(root: Path):
     client = root/'KeyboardExtension/AiKanaGoogleCandidates.swift'
     text = client.read_text()
     text = once(text, '    static func isEligible(_ reading: String) -> Bool {', '''    static func queryReading(for reading: String) -> String {
-        let wide = reading.folding(options: .widthInsensitive, locale: Locale(identifier: "ja_JP"))
-        return (wide.applyingTransform(.hiraganaToKatakana, reverse: true) ?? wide)
-            .precomposedStringWithCanonicalMapping
+        AiKanaLatinCandidates.normalized(reading)
     }
 
     static func isEligible(_ reading: String) -> Bool {''', 'katakana query normalization')
