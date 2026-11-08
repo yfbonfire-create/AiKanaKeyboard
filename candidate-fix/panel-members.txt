@@ -1,0 +1,65 @@
+      private var googleInlinePanel: AiKanaInlineConsent?
+      private var googlePanelRevision: UInt64 = 0
+      private let englishPredictor = AiKanaWordPrediction()
+
+      private func dismissGoogleInlinePanel() {
+          googlePanelRevision &+= 1
+          googleInlinePanel?.removeFromSuperview()
+          googleInlinePanel = nil
+          googleConsentPromptVisible = false
+          keyboardStack.accessibilityElementsHidden = false
+          candidateShelf.accessibilityElementsHidden = false
+      }
+
+      private func installGooglePanel(title: String, message: String,
+                                      primaryTitle: String?, primaryID: String,
+                                      onPrimary: (() -> Void)?) {
+          guard isViewLoaded else { return }
+          dismissGoogleInlinePanel()
+          let revision = googlePanelRevision
+          googleConsentPromptVisible = true
+          hideFlickPreview()
+          let panel = AiKanaInlineConsent(title: title, message: message,
+              primaryTitle: primaryTitle, primaryID: primaryID,
+              onPrimary: { [weak self] in
+                  guard let self, self.googlePanelRevision == revision else { return }
+                  self.dismissGoogleInlinePanel()
+                  onPrimary?()
+              }, onClose: { [weak self] in self?.dismissGoogleInlinePanel() })
+          panel.translatesAutoresizingMaskIntoConstraints = false
+          view.addSubview(panel)
+          NSLayoutConstraint.activate([
+              panel.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+              panel.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+              panel.topAnchor.constraint(equalTo: view.topAnchor),
+              panel.bottomAnchor.constraint(equalTo: view.bottomAnchor)
+          ])
+          keyboardStack.accessibilityElementsHidden = true
+          candidateShelf.accessibilityElementsHidden = true
+          googleInlinePanel = panel
+          view.bringSubviewToFront(panel)
+      }
+
+      private func requestGoogleConsent(reading: String, document: UUID) {
+          installGooglePanel(title: "Googleの候補を追加",
+              message: "「同意して取得」を押すと、現在の未確定の読みをGoogleへ送信します。\n\n前後の文章・クリップボード・定型文・学習履歴は送りません。通信先にはIPアドレス等も伝わります。氏名や個人的な文章を含む場合はキャンセルしてください。\n\n通常の入力では通信しません。以後も「候補追加」を押した時だけ送信します。許可は⚙ → ネット候補で取り消せます。",
+              primaryTitle: "同意して取得", primaryID: "googlePanelAccept") { [weak self] in
+                  guard let self, self.googleFullAccess,
+                        self.composingText == reading,
+                        self.googleDocumentIdentifier() == document else { return }
+                  UserDefaults.standard.set(true, forKey: AiKanaGoogleCandidates.consentKey)
+                  self.beginGoogleLookup(reading: reading, document: document)
+              }
+      }
+
+      private func showGooglePrivacySettings() {
+          let permitted = UserDefaults.standard.bool(forKey: AiKanaGoogleCandidates.consentKey)
+          installGooglePanel(title: "ネット候補（Google）",
+              message: "現在：\(permitted ? "手動取得を許可" : "未許可")\n\n候補追加を押した時だけ、未確定の読みをGoogleへ送ります。入力だけで自動送信はしません。結果は現在の入力中だけ保持します。検索や類語取得ではなく日本語変換です。",
+              primaryTitle: permitted ? "許可を取り消す" : nil,
+              primaryID: "googlePanelRevoke") { [weak self] in
+                  UserDefaults.standard.removeObject(forKey: AiKanaGoogleCandidates.consentKey)
+                  self?.clearGoogleCandidates()
+                  self?.refreshCandidates()
+              }
+      }
