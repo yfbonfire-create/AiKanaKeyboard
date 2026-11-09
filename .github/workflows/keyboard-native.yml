@@ -65,7 +65,7 @@ jobs:
           PY
           .build-tools/bin/python .ui-validation/native-app/prepare_native_app.py
           swiftc -parse-as-library -O .ui-validation/KeyboardExtension/AiKanaLatinCandidates.swift candidate-fix/LatinTests.swift -o /tmp/aikana-latin-tests
-          /tmp/aikana-latin-tests 2>&1 | tee native-google-tests.log
+          /tmp/aikana-latin-tests 2>&1 | tee native-latin-tests.log
           python3 .ui-validation/input-editing/prepare_interaction_ui_tests.py
           python3 .ui-validation/input-editing/prepare_raw_commit_tests.py
           python3 .ui-validation/startup-fix/prepare_startup_tests.py
