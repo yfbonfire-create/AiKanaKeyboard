@@ -135,7 +135,8 @@
               switch result {
               case .success(let values):
                   let local = self.normalCandidates(for: reading)
-                  self.googleWords = AiKanaGoogleCandidates.additions(values, excluding: local)
+                  self.googleWords = AiKanaGoogleCandidates.additions(values,
+                      excluding: self.includingProperNames(local, reading: reading))
                   self.cachedReading = ""
                   self.refreshCandidates()
                   self.showKeyboardNotice(self.googleWords.isEmpty ? "新しい候補はありません" :

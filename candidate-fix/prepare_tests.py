@@ -80,7 +80,7 @@ final class CandidateFixUITests: XCTestCase {
         h.controller.testingGoogleFullAccess = true
         var readings: [String] = []
         h.controller.testingGoogleFetch = { reading, done in
-            readings.append(reading); done(.success(["佳名"]))
+            readings.append(reading); done(.success(["通信経路検証専用語"]))
         }
         kana(h); lookup(h)
         h.tap(button(h, "googlePanelAccept")!)
@@ -89,10 +89,10 @@ final class CandidateFixUITests: XCTestCase {
         XCTAssertNil(h.controller.presentedViewController)
         XCTAssertNil(button(h, "googlePanelAccept"))
         XCTAssertEqual(h.proxy.textView.text, "かな")
-        let candidate = button(h, "googleCandidate:佳名")
+        let candidate = button(h, "googleCandidate:通信経路検証専用語")
         XCTAssertNotNil(candidate)
         if let candidate { h.tap(candidate) }
-        XCTAssertEqual(h.proxy.textView.text, "佳名")
+        XCTAssertEqual(h.proxy.textView.text, "通信経路検証専用語")
         XCTAssertNil(h.proxy.textView.markedTextRange)
     }
     func testFirstUseCancelledOnHostChangeCannotSendOldReading() {
@@ -124,15 +124,15 @@ final class CandidateFixUITests: XCTestCase {
         let h = Harness()
         h.controller.testingGoogleFullAccess = true
         UserDefaults.standard.set(true, forKey: AiKanaGoogleCandidates.consentKey)
-        h.controller.testingGoogleFetch = { _, done in done(.success(["佳名"])) }
+        h.controller.testingGoogleFetch = { _, done in done(.success(["通信経路検証専用語"])) }
         kana(h); lookup(h)
-        XCTAssertNotNil(button(h, "googleCandidate:佳名"))
+        XCTAssertNotNil(button(h, "googleCandidate:通信経路検証専用語"))
         h.flick(h.key("⚙"))
         h.tap(h.key("ネット候補"))
         XCTAssertNil(h.controller.presentedViewController)
         h.tap(button(h, "googlePanelRevoke")!)
         XCTAssertFalse(UserDefaults.standard.bool(forKey: AiKanaGoogleCandidates.consentKey))
-        XCTAssertNil(button(h, "googleCandidate:佳名"))
+        XCTAssertNil(button(h, "googleCandidate:通信経路検証専用語"))
     }
     func testRepeatCancelAndKeyboardHideDoNotLoseComposition() {
         let h = Harness()

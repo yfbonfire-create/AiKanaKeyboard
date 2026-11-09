@@ -902,17 +902,21 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
           return curated + expanded
       }
 
+      private func includingProperNames(_ candidates: [String], reading: String) -> [String] {
+          guard mode == .japanese else { return candidates }
+          var seen = Set(candidates)
+          let names = AiKanaRelatedDictionary.properNames(for: reading)
+              .filter { seen.insert($0).inserted }
+          var result = candidates
+          result.insert(contentsOf: names, at: min(2, candidates.count))
+          return result
+      }
+
       private func candidates() -> [String] {
           guard !composingText.isEmpty else { return [] }
           if cachedReading == composingText { return cachedAll }
           let base = normalCandidates(for: composingText)
-          var normal = base
-          if mode == .japanese {
-              var seen = Set(base)
-              let names = AiKanaRelatedDictionary.properNames(for: composingText)
-                  .filter { seen.insert($0).inserted }
-              normal.insert(contentsOf: names, at: min(2, normal.count))
-          }
+          let normal = includingProperNames(base, reading: composingText)
           let paraphrases = mode == .japanese ? paraphraseCandidates(for: composingText, normal: base) : []
           let synonyms = mode == .japanese ? synonymCandidates(for: composingText, normal: base) : []
           cachedParaphrases = paraphrases

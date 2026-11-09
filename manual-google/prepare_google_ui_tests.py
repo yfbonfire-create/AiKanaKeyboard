@@ -56,22 +56,29 @@ final class GoogleCandidateUITests: XCTestCase {
         XCTAssertFalse(lookup(h).isEnabled)
         XCTAssertEqual(h.proxy.textView.text, "かな")
         XCTAssertEqual(h.proxy.inserts, 0)
-        finish?(.success(["仮名", "佳名", "佳名", "かな"]))
+        finish?(.success(["仮名", "佳名", "通信経路検証専用語", "通信経路検証専用語", "かな"]))
         XCTAssertEqual(network(h).count, 1)
         XCTAssertEqual(h.proxy.marks, marks)
         XCTAssertNotNil(h.proxy.textView.markedTextRange)
-        h.tap(network(h)[0])
-        XCTAssertEqual(h.proxy.textView.text, "佳名")
+        guard let candidate = network(h).first else {
+            XCTFail("The local name and other duplicates must be filtered without dropping the new candidate")
+            return
+        }
+        XCTAssertEqual(candidate.accessibilityIdentifier, "googleCandidate:通信経路検証専用語")
+        h.tap(candidate)
+        XCTAssertEqual(h.proxy.textView.text, "通信経路検証専用語")
         XCTAssertNil(h.proxy.textView.markedTextRange)
         XCTAssertEqual(h.control("inputSpace").title(for: .normal), "空白")
         XCTAssertFalse(h.proxy.textView.text.contains("ネット"))
         let learned = UserDefaults.standard.dictionary(forKey: "AiKana.conversionLearning.v1") as? [String: [String: Int]]
-        XCTAssertNil(learned?["かな"]?["佳名"])
+        XCTAssertNil(learned?["かな"]?["通信経路検証専用語"])
     }
     func testNetworkAdditionsDoNotChangeDefaultConfirm() {
         let h = Harness(); permit(h)
-        h.controller.testingGoogleFetch = { _, finish in finish(.success(["佳名"])) }
-        kana(h); h.tap(lookup(h)); h.tap(h.control("inputCommit"))
+        h.controller.testingGoogleFetch = { _, finish in finish(.success(["通信経路検証専用語"])) }
+        kana(h); h.tap(lookup(h))
+        XCTAssertEqual(network(h).count, 1)
+        h.tap(h.control("inputCommit"))
         XCTAssertEqual(h.proxy.textView.text, "仮名")
     }
     func testOldResultCannotReturnAfterReadingChangesAndReturnsToSameText() {
@@ -81,7 +88,7 @@ final class GoogleCandidateUITests: XCTestCase {
         kana(h); h.tap(lookup(h))
         h.flick(h.key("あ")); h.tap(h.key("⌫"))
         XCTAssertEqual(h.proxy.textView.text, "かな")
-        finish?(.success(["佳名"]))
+        finish?(.success(["通信経路検証専用語"]))
         XCTAssertTrue(network(h).isEmpty)
         XCTAssertEqual(h.proxy.textView.text, "かな")
     }
@@ -126,7 +133,7 @@ final class GoogleCandidateUITests: XCTestCase {
         kana(h); h.tap(lookup(h))
         h.proxy.documentIdentifier = UUID()
         h.controller.textDidChange(nil)
-        finish?(.success(["佳名"]))
+        finish?(.success(["通信経路検証専用語"]))
         XCTAssertTrue(network(h).isEmpty)
     }
     func testAndroidSpellingAppearsWithoutNetworkAndKeepsCompactKeys() {
