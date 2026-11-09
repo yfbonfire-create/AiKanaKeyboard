@@ -357,6 +357,7 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
       }
 
       @objc private func collapseWithSwipe() {
+          guard !candidateShelf.hidesKeys else { return }
           candidateShelf.setCollapsed(true)
       }
 

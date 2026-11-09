@@ -4,17 +4,20 @@ import UIKit
 final class AiKanaCandidateShelf: UIView {
     var onSelect: ((String) -> Void)?
     var onHeightChange: (() -> Void)?
-    var hidesKeys: Bool { isCollapsed || showsUtilityGrid }
+    var hidesKeys: Bool { display != .compact }
     var preferredHeight: CGFloat {
-        if isCollapsed { return 36 }
-        if showsUtilityGrid { return 365 }
-        return activeGroup == nil ? 58 : 89
+        switch display {
+        case .compact: return activeGroup == nil ? 30 : 61
+        case .collapsed: return 36
+        case .expanded, .utility: return 365
+        }
     }
-    private(set) var isCollapsed = false
 
+    private enum Display { case compact, collapsed, expanded, utility }
     private enum Group: Equatable { case synonyms, paraphrases, corrections }
 
-    private let header = UIStackView()
+    private var display: Display = .compact
+    private var showsGrid: Bool { display == .expanded || display == .utility }
     private let relatedRow = UIStackView()
     private let conversionRow = UIStackView()
     private let relatedLane = UIStackView()
@@ -25,13 +28,12 @@ final class AiKanaCandidateShelf: UIView {
     private let paraphrasesButton = UIButton(type: .system)
     private let correctionsButton = UIButton(type: .system)
     private var activeGroup: Group?
-    private var showsUtilityGrid = false
     private var reading = ""
     private var relatedContextChanged = false
     private let expandedScroll = UIScrollView()
     private let expandedStack = UIStackView()
-    private let toggleButton = UIButton(type: .system)
-    private let versionLabel = UILabel()
+    private let closeButton = UIButton(type: .system)
+    private let expandButton = UIButton(type: .system)
     private let reopenButton = UIButton(type: .system)
     private var fullNormal: [String] = []
     private var fullSynonyms: [String] = []
@@ -55,24 +57,6 @@ final class AiKanaCandidateShelf: UIView {
             column.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -1)
         ])
 
-        // Identify the active keyboard extension build when testing sideloaded IPAs.
-        header.axis = .horizontal
-        header.alignment = .center
-        versionLabel.text = "AiKana 2.8"
-        versionLabel.textColor = UIColor(white: 0.55, alpha: 1)
-        versionLabel.font = .systemFont(ofSize: 9)
-        versionLabel.setContentHuggingPriority(.required, for: .horizontal)
-        header.addArrangedSubview(versionLabel)
-        header.addArrangedSubview(toggleButton)
-        toggleButton.setTitle("⌄", for: .normal)
-        toggleButton.tintColor = .systemBlue
-        toggleButton.titleLabel?.font = .boldSystemFont(ofSize: 17)
-        toggleButton.heightAnchor.constraint(equalToConstant: 18).isActive = true
-        toggleButton.addTarget(self, action: #selector(toggle), for: .touchUpInside)
-        toggleButton.accessibilityLabel = "キーボードを閉じる"
-        toggleButton.accessibilityIdentifier = "keyboardCollapse"
-        column.addArrangedSubview(header)
-
         configureRow(relatedRow, scroll: relatedScroll, lane: relatedLane)
         configureRow(conversionRow, scroll: conversionScroll, lane: conversionLane)
         configureGroupButton(synonymsButton, title: "類語", color: .systemTeal, group: .synonyms)
@@ -81,6 +65,21 @@ final class AiKanaCandidateShelf: UIView {
         conversionRow.insertArrangedSubview(paraphrasesButton, at: 1)
         configureGroupButton(correctionsButton, title: "訂正", color: .systemPurple, group: .corrections)
         conversionRow.insertArrangedSubview(correctionsButton, at: 2)
+        styleBadge(closeButton, title: "⌄", color: .systemBlue)
+        closeButton.accessibilityLabel = "キーボードを閉じる"
+        closeButton.accessibilityIdentifier = "keyboardCollapse"
+        closeButton.addAction(UIAction { [weak self] _ in self?.setCollapsed(true) }, for: .touchUpInside)
+        conversionRow.addArrangedSubview(closeButton)
+        styleBadge(expandButton, title: "□", color: .systemPink)
+        expandButton.accessibilityLabel = "変換候補を拡大"
+        expandButton.accessibilityIdentifier = "candidateExpand"
+        expandButton.addAction(UIAction { [weak self] _ in self?.setDisplay(.expanded) }, for: .touchUpInside)
+        conversionRow.addArrangedSubview(expandButton)
+        for button in [closeButton, expandButton] {
+            button.titleLabel?.font = .systemFont(ofSize: 18, weight: .semibold)
+            button.widthAnchor.constraint(equalToConstant: 30).isActive = true
+        }
+        expandedScroll.accessibilityIdentifier = "expandedCandidates"
         column.addArrangedSubview(relatedRow)
         column.addArrangedSubview(conversionRow)
 
@@ -107,7 +106,7 @@ final class AiKanaCandidateShelf: UIView {
         let reopenHeight = reopenButton.heightAnchor.constraint(equalToConstant: 31)
         reopenHeight.priority = .defaultHigh
         reopenHeight.isActive = true
-        reopenButton.addTarget(self, action: #selector(toggle), for: .touchUpInside)
+        reopenButton.addAction(UIAction { [weak self] _ in self?.setCollapsed(false) }, for: .touchUpInside)
         column.addArrangedSubview(reopenButton)
         reopenButton.accessibilityIdentifier = "keyboardReopen"
         relatedRow.accessibilityIdentifier = "relatedCandidateRow"
@@ -140,7 +139,7 @@ final class AiKanaCandidateShelf: UIView {
         height.isActive = true
     }
 
-    private func configureGroupButton(_ button: UIButton, title: String, color: UIColor, group: Group) {
+    private func styleBadge(_ button: UIButton, title: String, color: UIColor) {
         button.setTitle(title, for: .normal)
         button.setTitleColor(color, for: .normal)
         button.titleLabel?.font = .systemFont(ofSize: 12, weight: .semibold)
@@ -148,6 +147,10 @@ final class AiKanaCandidateShelf: UIView {
         button.layer.cornerRadius = 6
         button.setContentCompressionResistancePriority(.required, for: .horizontal)
         button.contentEdgeInsets = UIEdgeInsets(top: 0, left: 5, bottom: 0, right: 5)
+    }
+
+    private func configureGroupButton(_ button: UIButton, title: String, color: UIColor, group: Group) {
+        styleBadge(button, title: title, color: color)
         button.addAction(UIAction { [weak self] _ in
             guard let self else { return }
             self.activeGroup = self.activeGroup == group ? nil : group
@@ -158,36 +161,34 @@ final class AiKanaCandidateShelf: UIView {
         }, for: .touchUpInside)
     }
 
-    @objc private func toggle() {
-        if showsUtilityGrid { setUtilityGrid(false) }
-        else { setCollapsed(!isCollapsed) }
-    }
-
     func setCollapsed(_ collapsed: Bool) {
-        guard isCollapsed != collapsed || showsUtilityGrid else { return }
-        isCollapsed = collapsed
-        showsUtilityGrid = false
-        activeGroup = nil
-        updateVisibility()
-        onHeightChange?()
+        setDisplay(collapsed ? .collapsed : .compact)
     }
 
     func setUtilityGrid(_ visible: Bool) {
-        guard showsUtilityGrid != visible else { return }
-        showsUtilityGrid = visible
-        isCollapsed = false
+        if visible { setDisplay(.utility) }
+        else if display == .utility { setDisplay(.compact) }
+    }
+
+    private func setDisplay(_ next: Display) {
+        guard display != next else { return }
+        display = next
         activeGroup = nil
-        if visible { renderExpanded() }
+        if showsGrid {
+            renderExpanded()
+            expandedScroll.setContentOffset(.zero, animated: false)
+        }
         updateVisibility()
         onHeightChange?()
     }
 
     private func updateVisibility() {
-        header.isHidden = hidesKeys
         relatedRow.isHidden = hidesKeys || activeGroup == nil
         conversionRow.isHidden = hidesKeys
-        expandedScroll.isHidden = !showsUtilityGrid
+        expandedScroll.isHidden = !showsGrid
         reopenButton.isHidden = !hidesKeys
+        expandButton.isEnabled = !fullNormal.isEmpty
+        expandButton.alpha = expandButton.isEnabled ? 1 : 0.55
         synonymsButton.isHidden = fullSynonyms.isEmpty
         paraphrasesButton.isHidden = fullParaphrases.isEmpty
         correctionsButton.isHidden = fullCorrections.isEmpty
@@ -210,7 +211,7 @@ final class AiKanaCandidateShelf: UIView {
 
     func update(normal: [String], synonyms: [String], selected: String?) {
         let previousHeight = preferredHeight
-        fullNormal = Array(normal.prefix(100))
+        fullNormal = Array(normal.prefix(400))
         let conversions = Set(fullNormal)
         fullSynonyms = Array(synonyms.prefix(100)).filter { !conversions.contains($0) }
         fullParaphrases.removeAll { conversions.contains($0) }
@@ -229,7 +230,7 @@ final class AiKanaCandidateShelf: UIView {
             conversionLane.addArrangedSubview(hint)
         }
         renderRelated()
-        if showsUtilityGrid { renderExpanded() }
+        if showsGrid { renderExpanded() }
         updateVisibility()
         if preferredHeight != previousHeight || relatedContextChanged { onHeightChange?() }
         relatedContextChanged = false
@@ -261,7 +262,12 @@ final class AiKanaCandidateShelf: UIView {
         button.layer.cornerRadius = 6
         button.contentEdgeInsets = UIEdgeInsets(top: 3, left: 6, bottom: 3, right: 6)
         button.heightAnchor.constraint(equalToConstant: 27).isActive = true
-        button.addAction(UIAction { [weak self] _ in self?.onSelect?(value) }, for: .touchUpInside)
+        button.addAction(UIAction { [weak self] _ in
+            guard let self else { return }
+            let reopenAfterSelection = self.display == .expanded
+            self.onSelect?(value)
+            if reopenAfterSelection { self.setCollapsed(false) }
+        }, for: .touchUpInside)
         button.accessibilityLabel = value
         return button
     }

@@ -38,19 +38,12 @@ final class StartupRegressionTests: XCTestCase {
         let proxy = StartupDocumentProxy()
         let controller = KeyboardViewController()
         controller.testingDocumentProxy = proxy
-        controller.testingGoogleFullAccess = false
-        var sends = 0
-        controller.testingGoogleFetch = { _, _ in sends += 1 }
         controller.loadViewIfNeeded()
         controller.view.frame = CGRect(x: 0, y: 0, width: 390, height: 322)
         controller.view.layoutIfNeeded()
         XCTAssertEqual(proxy.identityReads, 0, "Cold boot must not bridge an unavailable host UUID")
         XCTAssertEqual(proxy.edits, 0)
-        XCTAssertEqual(sends, 0)
         XCTAssertEqual(buttons(controller.view).compactMap { $0 as? AiKanaFlickButton }.count, 20)
-        let lookup = buttons(controller.view).first { $0.accessibilityIdentifier == "googleCandidateLookup" }
-        XCTAssertNotNil(lookup)
-        XCTAssertFalse(lookup?.isEnabled ?? true)
     }
     func testCallbacksBeforeViewLoadDoNotReadDocumentOrForceLoad() {
         let proxy = StartupDocumentProxy()
@@ -74,8 +67,7 @@ final class StartupRegressionTests: XCTestCase {
         XCTAssertEqual(buttons(controller.view).compactMap { $0 as? AiKanaFlickButton }.count, 20)
         XCTAssertNotNil(buttons(controller.view).first { $0.accessibilityIdentifier == "inputSpace" })
     }
-    func testRepeatedUnattachedLifecycleAndNoConsentStillWorks() {
-        UserDefaults.standard.removeObject(forKey: AiKanaGoogleCandidates.consentKey)
+    func testRepeatedUnattachedLifecycle() {
         for _ in 0..<5 {
             autoreleasepool {
                 let controller = KeyboardViewController()

@@ -4,19 +4,6 @@ import json
 
 root = Path(__file__).resolve().parent.parent
 out = root/'.ui-harness'
-base = out/'InteractionUITests.swift'
-s = base.read_text()
-old = '    var documentIdentifier = UUID()'
-# The raw-commit tests append a second, queued proxy. Instrument TextViewProxy
-# only; both original tests and their fault-injection fixture stay intact.
-assert s.count(old) == 2
-s = s.replace(old, '''    var rawDocumentIdentifier = UUID()
-    var documentReads = 0
-    var documentIdentifier: UUID {
-        get { documentReads += 1; return rawDocumentIdentifier }
-        set { rawDocumentIdentifier = newValue }
-    }''', 1)
-base.write_text(s)
 (out/'CandidateFixUITests.swift').write_text(r'''import UIKit
 import XCTest
 @testable import AiKanaInteractionHarness
@@ -24,14 +11,6 @@ import XCTest
 @MainActor
 final class CandidateFixUITests: XCTestCase {
     typealias Harness = InteractionUITests.Harness
-    override func setUp() {
-        super.setUp()
-        UserDefaults.standard.removeObject(forKey: AiKanaGoogleCandidates.consentKey)
-    }
-    override func tearDown() {
-        UserDefaults.standard.removeObject(forKey: AiKanaGoogleCandidates.consentKey)
-        super.tearDown()
-    }
     func buttons(_ view: UIView) -> [UIButton] {
         var result = view.subviews.flatMap(buttons)
         if let b = view as? UIButton { result.append(b) }
@@ -40,7 +19,6 @@ final class CandidateFixUITests: XCTestCase {
     func button(_ h: Harness, _ id: String) -> UIButton? {
         buttons(h.controller.view).first { $0.accessibilityIdentifier == id }
     }
-    func lookup(_ h: Harness) { h.tap(button(h, "googleCandidateLookup")!) }
     func kana(_ h: Harness) { h.flick(h.key("か")); h.flick(h.key("な")) }
     func enterEnglish(_ h: Harness, _ word: String) {
         h.tap(h.control("inputMode"))
@@ -52,118 +30,14 @@ final class CandidateFixUITests: XCTestCase {
         if let value { h.tap(value) }
     }
 
-    func testFirstUseShowsInlineConsentWithoutModalOrRemoteIdentityRead() {
-        let h = Harness()
-        h.controller.testingGoogleFullAccess = true
-        var requests = 0
-        h.controller.testingGoogleFetch = { _, _ in requests += 1 }
-        kana(h); lookup(h)
-        XCTAssertNotNil(button(h, "googlePanelAccept"))
-        XCTAssertNil(h.controller.presentedViewController)
-        XCTAssertEqual(h.proxy.documentReads, 0)
-        XCTAssertEqual(h.proxy.textView.text, "かな")
-        XCTAssertNotNil(h.proxy.textView.markedTextRange)
-        XCTAssertEqual(requests, 0)
-        let panel = button(h, "googlePanelAccept")!.superview!.superview!.superview!
-        h.controller.view.layoutIfNeeded()
-        XCTAssertLessThanOrEqual(panel.frame.height, h.controller.view.bounds.height + 1)
-        h.tap(button(h, "googlePanelCancel")!)
-        XCTAssertNil(button(h, "googlePanelAccept"))
-        XCTAssertFalse(UserDefaults.standard.bool(forKey: AiKanaGoogleCandidates.consentKey))
-        XCTAssertEqual(h.proxy.textView.text, "かな")
-        h.tap(h.control("inputSpace"))
-        XCTAssertEqual(h.proxy.textView.text, "かな")
-        XCTAssertNil(h.proxy.textView.markedTextRange)
-    }
-    func testConsentSendsOnceThenCandidateTapCommitsOnlyChosenText() {
-        let h = Harness()
-        h.controller.testingGoogleFullAccess = true
-        var readings: [String] = []
-        h.controller.testingGoogleFetch = { reading, done in
-            readings.append(reading); done(.success(["通信経路検証専用語"]))
-        }
-        kana(h); lookup(h)
-        h.tap(button(h, "googlePanelAccept")!)
-        XCTAssertEqual(readings, ["かな"])
-        XCTAssertEqual(h.proxy.documentReads, 0)
-        XCTAssertNil(h.controller.presentedViewController)
-        XCTAssertNil(button(h, "googlePanelAccept"))
-        XCTAssertEqual(h.proxy.textView.text, "かな")
-        let candidate = button(h, "googleCandidate:通信経路検証専用語")
-        XCTAssertNotNil(candidate)
-        if let candidate { h.tap(candidate) }
-        XCTAssertEqual(h.proxy.textView.text, "通信経路検証専用語")
-        XCTAssertNil(h.proxy.textView.markedTextRange)
-    }
-    func testFirstUseCancelledOnHostChangeCannotSendOldReading() {
-        let h = Harness()
-        h.controller.testingGoogleFullAccess = true
-        var calls = 0
-        h.controller.testingGoogleFetch = { _, _ in calls += 1 }
-        kana(h); lookup(h)
-        let oldAccept = button(h, "googlePanelAccept")!
-        h.controller.selectionDidChange(nil)
-        XCTAssertNil(button(h, "googlePanelAccept"))
-        h.tap(oldAccept)
-        XCTAssertEqual(calls, 0)
-        XCTAssertFalse(UserDefaults.standard.bool(forKey: AiKanaGoogleCandidates.consentKey))
-    }
-    func testFullAccessRevokedWhileConsentVisibleDoesNotSend() {
-        let h = Harness()
-        h.controller.testingGoogleFullAccess = true
-        var calls = 0
-        h.controller.testingGoogleFetch = { _, _ in calls += 1 }
-        kana(h); lookup(h)
-        h.controller.testingGoogleFullAccess = false
-        h.tap(button(h, "googlePanelAccept")!)
-        XCTAssertEqual(calls, 0)
-        XCTAssertFalse(UserDefaults.standard.bool(forKey: AiKanaGoogleCandidates.consentKey))
-        XCTAssertEqual(h.proxy.textView.text, "かな")
-    }
-    func testInlineRevokeAndAlreadyConsentedLookupNeverPresentController() {
-        let h = Harness()
-        h.controller.testingGoogleFullAccess = true
-        UserDefaults.standard.set(true, forKey: AiKanaGoogleCandidates.consentKey)
-        h.controller.testingGoogleFetch = { _, done in done(.success(["通信経路検証専用語"])) }
-        kana(h); lookup(h)
-        XCTAssertNotNil(button(h, "googleCandidate:通信経路検証専用語"))
-        h.flick(h.key("⚙"))
-        h.tap(h.key("ネット候補"))
-        XCTAssertNil(h.controller.presentedViewController)
-        h.tap(button(h, "googlePanelRevoke")!)
-        XCTAssertFalse(UserDefaults.standard.bool(forKey: AiKanaGoogleCandidates.consentKey))
-        XCTAssertNil(button(h, "googleCandidate:通信経路検証専用語"))
-    }
-    func testRepeatCancelAndKeyboardHideDoNotLoseComposition() {
-        let h = Harness()
-        h.controller.testingGoogleFullAccess = true
-        var calls = 0
-        h.controller.testingGoogleFetch = { _, _ in calls += 1 }
-        kana(h)
-        for _ in 0..<10 {
-            lookup(h)
-            XCTAssertNotNil(button(h, "googlePanelAccept"))
-            h.tap(button(h, "googlePanelCancel")!)
-        }
-        lookup(h)
-        h.controller.viewWillDisappear(false)
-        XCTAssertNil(button(h, "googlePanelAccept"))
-        XCTAssertEqual(h.proxy.textView.text, "かな")
-        XCTAssertEqual(calls, 0)
-        XCTAssertEqual(h.proxy.documentReads, 0)
-    }
     func testEnglishPrefixStaysMarkedAndAndroidCanBeSelectedOffline() {
         let h = Harness()
-        h.controller.testingGoogleFullAccess = false
-        var calls = 0
-        h.controller.testingGoogleFetch = { _, _ in calls += 1 }
         enterEnglish(h, "and")
         XCTAssertEqual(h.proxy.textView.text, "and")
         XCTAssertNotNil(h.proxy.textView.markedTextRange)
         choose(h, "Android")
         XCTAssertEqual(h.proxy.textView.text, "Android")
         XCTAssertNil(h.proxy.textView.markedTextRange)
-        XCTAssertEqual(calls, 0)
     }
     func testEnglishHelloSelectionAndRawCommit() {
         let h = Harness()
@@ -222,6 +96,42 @@ final class CandidateFixUITests: XCTestCase {
         XCTAssertEqual(h.proxy.textView.text, "かな")
         XCTAssertEqual(h.buttons.count, 20)
         XCTAssertTrue(heights.contains { $0.constant > 200 })
+    }
+
+    func testCandidateControlsShareCompactRowAndExpandWithoutLosingInput() {
+        let h = Harness()
+        let close = button(h, "keyboardCollapse")!
+        let expand = button(h, "candidateExpand")!
+        let reopen = button(h, "keyboardReopen")!
+        XCTAssertTrue(close.superview === expand.superview)
+        XCTAssertFalse(expand.isEnabled)
+        XCTAssertNil(button(h, "googleCandidateLookup"))
+        kana(h)
+        XCTAssertTrue(expand.isEnabled)
+        h.tap(expand)
+        XCTAssertTrue(expand.superview?.isHidden ?? false)
+        XCTAssertFalse(reopen.isHidden)
+        XCTAssertEqual(h.proxy.textView.text, "かな")
+        XCTAssertNotNil(h.proxy.textView.markedTextRange)
+
+        func grid(in view: UIView) -> UIView? {
+            if view.accessibilityIdentifier == "expandedCandidates" { return view }
+            return view.subviews.lazy.compactMap { grid(in: $0) }.first
+        }
+        let expanded = grid(in: h.controller.view)!
+        XCTAssertFalse(expanded.isHidden)
+        h.tap(reopen)
+        XCTAssertTrue(expanded.isHidden)
+        XCTAssertEqual(h.proxy.textView.text, "かな")
+        h.tap(expand)
+        guard let candidate = buttons(expanded).first(where: { $0.currentTitle == "仮名" }) else {
+            return XCTFail("Missing expanded conversion candidate")
+        }
+        h.tap(candidate)
+        XCTAssertEqual(h.proxy.textView.text, "仮名")
+        XCTAssertNil(h.proxy.textView.markedTextRange)
+        XCTAssertTrue(expanded.isHidden)
+        XCTAssertTrue(reopen.isHidden)
     }
 
     func testRelatedGroupsOpenOneRowAndCloseWhenReadingChanges() {
@@ -338,4 +248,4 @@ path = root/'project-interaction-tests.json'
 project = json.loads(path.read_text())
 project['targets']['AiKanaInteractionTests']['sources'].append({'path': '.ui-harness/CandidateFixUITests.swift'})
 path.write_text(json.dumps(project, indent=2))
-print('CANDIDATE_FIX_TESTS_PREPARED: first-use consent, no UUID reads, manual-only network, English and kana prefix completion')
+print('CANDIDATE_FIX_TESTS_PREPARED: compact and expanded candidate UI, English and kana prefix completion')

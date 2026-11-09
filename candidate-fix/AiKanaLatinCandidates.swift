@@ -122,11 +122,28 @@ enum AiKanaLatinCandidates {
     ]
 
     static var entryCount: Int { entries.count }
+    static let allSpellings: [String] = Array(Set(entries.values.flatMap { $0 })).sorted()
+
+    static func prefixCandidates(for reading: String) -> [String] {
+        let prefix = normalized(reading)
+        guard prefix.count >= 2, prefix.count <= 32,
+              prefix.unicodeScalars.allSatisfy({ (0x3041...0x3096).contains($0.value) || $0.value == 0x30FC }) else { return [] }
+        let keys = entries.keys.filter { $0.count > prefix.count && $0.hasPrefix(prefix) }
+            .sorted { $0.count == $1.count ? $0 < $1 : $0.count < $1.count }
+        var seen = Set<String>()
+        return Array(keys.flatMap { entries[$0] ?? [] }.filter { seen.insert($0).inserted }.prefix(16))
+    }
 
     static func normalized(_ reading: String) -> String {
-        let wide = reading.applyingTransform(.fullwidthToHalfwidth, reverse: true) ?? reading
-        return (wide.applyingTransform(.hiraganaToKatakana, reverse: true) ?? wide)
+        let wide = reading.folding(options: .widthInsensitive, locale: Locale(identifier: "ja_JP"))
             .precomposedStringWithCanonicalMapping
+        let scalars = wide.unicodeScalars.map { scalar -> Unicode.Scalar in
+            if (0x30A1...0x30F6).contains(scalar.value) {
+                return Unicode.Scalar(scalar.value - 0x60)!
+            }
+            return scalar
+        }
+        return String(String.UnicodeScalarView(scalars))
     }
 
     static func candidates(for reading: String) -> [String] {
@@ -140,7 +157,7 @@ enum AiKanaLatinCandidates {
     }
 
     static func augment(reading: String, local: [String]) -> [String] {
-        let spellings = candidates(for: reading)
+        let spellings = candidates(for: reading) + prefixCandidates(for: reading)
         guard !spellings.isEmpty else { return local }
         var seen = Set<String>()
         // Do not auto-select an English spelling: preserve the first Mozc choice.
