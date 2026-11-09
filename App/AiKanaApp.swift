@@ -38,6 +38,7 @@ struct ContentView: View {
     @State private var phrases: [String] = PhraseStore.load()
     @State private var showingAddPhrase = false
     @State private var showingSyncAlert = false
+    @State private var showingDictionarySources = false
     @State private var newPhrase = ""
 
     var body: some View {
@@ -137,6 +138,9 @@ struct ContentView: View {
             .navigationTitle("AiKanaKeyboard 2.8")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .navigationBarLeading) {
+                    Button("辞書の出典") { showingDictionarySources = true }
+                }
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button {
                         newPhrase = ""
@@ -158,6 +162,39 @@ struct ContentView: View {
                 Button("OK", role: .cancel) { }
             } message: {
                 Text("クリップボードを一時的に使用しました。AiKanaのキーボードを開き、「定型文」→「同期」をタップしてください。")
+            }
+            .sheet(isPresented: $showingDictionarySources) {
+                NavigationView {
+                    List {
+                        Section("類語") {
+                            Link("日本語WordNet 2.1（NICT・Bond Lab）",
+                                 destination: URL(string: "https://bond-lab.github.io/wnja/jpn/downloads.html")!)
+                            Link("WordNetのライセンス",
+                                 destination: URL(string: "https://bond-lab.github.io/wnja/license.txt")!)
+                        }
+                        Section("言い換え") {
+                            Link("Simple PPDB: Japanese（梶原智之・小町守）",
+                                 destination: URL(string: "https://github.com/tmu-nlp/simple-jppdb#readme")!)
+                            Text("Creative Commons Attribution-ShareAlike。原資料から表記とスコアを索引化。")
+                        }
+                        Section("人名・地名") {
+                            Text("JMnedict © Electronic Dictionary Research and Development Group。読みと表記を抽出・正規化した派生辞書は CC BY-SA 4.0。")
+                            Link("JMnedictの資料",
+                                 destination: URL(string: "https://www.edrdg.org/pub/Nihongo/enamdict_doc.html")!)
+                            Link("EDRDGライセンス",
+                                 destination: URL(string: "https://www.edrdg.org/edrdg/licence.html")!)
+                            Link("国土地理院「地名集日本」",
+                                 destination: URL(string: "https://www.gsi.go.jp/kihonjohochousa/gazetteer.html")!)
+                            Text("国土地理院「地名集日本」を加工して作成。かなと表記を抽出し、正誤表を反映。")
+                        }
+                    }
+                    .navigationTitle("辞書の出典")
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("閉じる") { showingDictionarySources = false }
+                        }
+                    }
+                }
             }
             .onAppear(perform: reloadPhrases)
         }

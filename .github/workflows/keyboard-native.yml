@@ -44,9 +44,13 @@ jobs:
           swiftc -frontend -parse .input-test/KeyboardExtension/KeyboardViewController.swift
       - name: Install build tools
         run: |
-          brew install bazelisk xcodegen
+          brew install bazelisk xcodegen poppler
           python3 -m venv .build-tools
           .build-tools/bin/pip install PyYAML==6.0.3
+      - name: Index offline synonyms, rewrites and proper names
+        run: |
+          set -euo pipefail
+          .build-tools/bin/python native-app/build_related_dictionaries.py RelatedDictionaries --cache "$RUNNER_TEMP/aikana-dictionary-inputs" | tee native-related-dictionaries.log
       - name: Validate inline consent, English completion and existing UIKit regressions
         run: |
           set -euo pipefail
@@ -55,7 +59,7 @@ jobs:
           import shutil, json
           target = Path('.ui-validation')
           target.mkdir()
-          for name in ['App', 'KeyboardExtension', 'input-editing', 'native-app', 'manual-google', 'startup-fix', 'candidate-fix']:
+          for name in ['App', 'KeyboardExtension', 'input-editing', 'native-app', 'manual-google', 'startup-fix', 'candidate-fix', 'RelatedDictionaries']:
               shutil.copytree(name, target/name)
           shutil.copy2('project.yml', target/'project.yml')
           (target/'NativeMozc').mkdir()
@@ -192,6 +196,9 @@ jobs:
           EXT="$APP/PlugIns/AiKanaExtension.appex"
           test -f "$EXT/mozc.data"
           test -f "$EXT/NOTICE.txt"
+          for resource in WordNet.sqlite SimplePPDB.sqlite JMnedict.sqlite Gazetteer.sqlite WordNet-License.txt; do
+            cmp "RelatedDictionaries/$resource" "$EXT/$resource"
+          done
           test -f "$EXT/build-info.json"
           xcrun nm "$EXT/AiKanaExtension" > native-extension-symbols.txt
           grep -q _aikana_mozc_candidates native-extension-symbols.txt
@@ -203,8 +210,8 @@ jobs:
           for folder, identifier in [(app, 'jp.aikana.keyboard.v2'), (ext, 'jp.aikana.keyboard.v2.extension')]:
               info = plistlib.loads((folder/'Info.plist').read_bytes())
               assert info['CFBundleIdentifier'] == identifier
-              assert info['CFBundleShortVersionString'] == '2.12.0'
-              assert info['CFBundleVersion'] == '21'
+              assert info['CFBundleShortVersionString'] == '2.13.0'
+              assert info['CFBundleVersion'] == '22'
           info = plistlib.loads((ext/'Info.plist').read_bytes())
           assert info['NSExtension']['NSExtensionAttributes']['RequestsOpenAccess'] is True
           info = json.loads((ext/'build-info.json').read_text())
@@ -228,13 +235,13 @@ jobs:
           PY
           mkdir -p dist/Payload
           cp -R "$APP" dist/Payload/
-          (cd dist && zip -qry AiKanaKeyboard-2.12.0-native-Mozc-unsigned.ipa Payload)
-          unzip -t dist/AiKanaKeyboard-2.12.0-native-Mozc-unsigned.ipa
+          (cd dist && zip -qry AiKanaKeyboard-2.13.0-native-Mozc-unsigned.ipa Payload)
+          unzip -t dist/AiKanaKeyboard-2.13.0-native-Mozc-unsigned.ipa
           shasum -a 256 dist/*.ipa > dist/SHA256SUMS.txt
       - name: Upload native IPA
         uses: actions/upload-artifact@v4
         with:
-          name: AiKanaKeyboard-2.12.0-native-Mozc-unsigned-IPA
+          name: AiKanaKeyboard-2.13.0-native-Mozc-unsigned-IPA
           path: |
             dist/*.ipa
             dist/SHA256SUMS.txt

@@ -50,7 +50,7 @@ assert count == 1, 'Candidate version marker changed'
 anchor = '    func update(normal: [String], synonyms: [String], selected: String?) {'
 assert text.count(anchor) == 1
 text = text.replace(anchor, anchor + '\n        versionLabel.text = "AiKana 2.10.1 | " + AiKanaNativeMozc.shared.displayStatus')
-assert 'fullNormal = Array(normal.prefix(300))' in text
+assert 'fullNormal = Array(normal.prefix(400))' in text
 shelf.write_text(text)
 app = root / 'App/AiKanaApp.swift'
 text = re.sub(r'AiKanaKeyboard 2\.[0-9]+', 'AiKanaKeyboard 2.10.1', app.read_text())
@@ -81,6 +81,10 @@ ext['sources'] += [
     {'path': 'NativeMozc/NOTICE.txt', 'buildPhase': 'resources'},
     {'path': 'NativeMozc/build-info.json', 'buildPhase': 'resources'},
 ]
+for name in ('WordNet.sqlite', 'SimplePPDB.sqlite', 'JMnedict.sqlite', 'Gazetteer.sqlite', 'WordNet-License.txt'):
+    resource = f'RelatedDictionaries/{name}'
+    if (root / resource).is_file():
+        ext['sources'].append({'path': resource, 'buildPhase': 'resources'})
 (root / 'project-native.json').write_text(json.dumps(project, ensure_ascii=False, indent=2))
 source = controller.read_text()
 assert 'native.request(reading)' in source

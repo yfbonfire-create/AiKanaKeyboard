@@ -12,7 +12,7 @@ final class AiKanaCandidateShelf: UIView {
     }
     private(set) var isCollapsed = false
 
-    private enum Group: Equatable { case synonyms, paraphrases }
+    private enum Group: Equatable { case synonyms, paraphrases, corrections }
 
     private let header = UIStackView()
     private let relatedRow = UIStackView()
@@ -23,6 +23,7 @@ final class AiKanaCandidateShelf: UIView {
     private let conversionScroll = UIScrollView()
     private let synonymsButton = UIButton(type: .system)
     private let paraphrasesButton = UIButton(type: .system)
+    private let correctionsButton = UIButton(type: .system)
     private var activeGroup: Group?
     private var showsUtilityGrid = false
     private var reading = ""
@@ -35,6 +36,7 @@ final class AiKanaCandidateShelf: UIView {
     private var fullNormal: [String] = []
     private var fullSynonyms: [String] = []
     private var fullParaphrases: [String] = []
+    private var fullCorrections: [String] = []
     private var selected: String?
     private let compactColor = UIColor(red: 0.12, green: 0.14, blue: 0.18, alpha: 1)
 
@@ -77,6 +79,8 @@ final class AiKanaCandidateShelf: UIView {
         configureGroupButton(paraphrasesButton, title: "言換", color: .systemOrange, group: .paraphrases)
         conversionRow.insertArrangedSubview(synonymsButton, at: 0)
         conversionRow.insertArrangedSubview(paraphrasesButton, at: 1)
+        configureGroupButton(correctionsButton, title: "訂正", color: .systemPurple, group: .corrections)
+        conversionRow.insertArrangedSubview(correctionsButton, at: 2)
         column.addArrangedSubview(relatedRow)
         column.addArrangedSubview(conversionRow)
 
@@ -186,11 +190,13 @@ final class AiKanaCandidateShelf: UIView {
         reopenButton.isHidden = !hidesKeys
         synonymsButton.isHidden = fullSynonyms.isEmpty
         paraphrasesButton.isHidden = fullParaphrases.isEmpty
+        correctionsButton.isHidden = fullCorrections.isEmpty
         synonymsButton.isSelected = activeGroup == .synonyms
         paraphrasesButton.isSelected = activeGroup == .paraphrases
+        correctionsButton.isSelected = activeGroup == .corrections
     }
 
-    func setRelatedContext(reading: String, paraphrases: [String]) {
+    func setRelatedContext(reading: String, paraphrases: [String], corrections: [String] = []) {
         if self.reading != reading {
             relatedContextChanged = activeGroup != nil
             activeGroup = nil
@@ -199,6 +205,7 @@ final class AiKanaCandidateShelf: UIView {
         }
         self.reading = reading
         fullParaphrases = paraphrases
+        fullCorrections = corrections
     }
 
     func update(normal: [String], synonyms: [String], selected: String?) {
@@ -209,7 +216,8 @@ final class AiKanaCandidateShelf: UIView {
         fullParaphrases.removeAll { conversions.contains($0) }
         self.selected = selected
         if (activeGroup == .synonyms && fullSynonyms.isEmpty) ||
-            (activeGroup == .paraphrases && fullParaphrases.isEmpty) {
+            (activeGroup == .paraphrases && fullParaphrases.isEmpty) ||
+            (activeGroup == .corrections && fullCorrections.isEmpty) {
             activeGroup = nil
         }
         render(fullNormal, in: conversionLane)
@@ -232,6 +240,7 @@ final class AiKanaCandidateShelf: UIView {
         switch activeGroup {
         case .synonyms: values = fullSynonyms
         case .paraphrases: values = fullParaphrases
+        case .corrections: values = fullCorrections
         case nil: values = []
         }
         render(values, in: relatedLane)

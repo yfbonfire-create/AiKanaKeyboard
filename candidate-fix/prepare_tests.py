@@ -247,6 +247,39 @@ final class CandidateFixUITests: XCTestCase {
         XCTAssertTrue(paraphrases.isHidden)
     }
 
+    func testPackagedDictionariesAndExactProperNameReadings() {
+        let synonyms = AiKanaRelatedDictionary.synonyms(sources: ["自動車"], excluding: [], limit: 30)
+        XCTAssertTrue(synonyms.contains("オートモービル"))
+        let rewrites = AiKanaRelatedDictionary.paraphrases(sources: ["選定"], excluding: [], limit: 30)
+        XCTAssertTrue(rewrites.contains("選択"))
+        for (reading, spelling) in [("フジサン", "富士山"), ("しなのがわ", "信濃川"),
+                                    ("びわこ", "琵琶湖"), ("はなこ", "花子")] {
+            XCTAssertTrue(AiKanaRelatedDictionary.properNames(for: reading).contains(spelling))
+        }
+        XCTAssertTrue(AiKanaRelatedDictionary.corrections(for: "びわこ", excluding: []).isEmpty)
+    }
+
+    func testTypingCorrectionIsOfferedAndOnlyAppliedWhenTapped() {
+        let h = Harness()
+        h.flick(h.key("は"), CGPoint(x: 0, y: -40))
+        h.flick(h.key("あ"), CGPoint(x: -40, y: 0))
+        h.flick(h.key("わ"), CGPoint(x: 0, y: -40))
+        h.flick(h.key("か"), CGPoint(x: -40, y: 0))
+        XCTAssertEqual(h.proxy.textView.text, "ふいんき")
+        XCTAssertNotNil(h.proxy.textView.markedTextRange)
+        let toggle = buttons(h.controller.view).first { $0.title(for: .normal) == "訂正" }
+        guard let toggle else { XCTFail("Missing correction tab"); return }
+        XCTAssertFalse(toggle.isHidden)
+        h.tap(toggle)
+        XCTAssertEqual(h.proxy.textView.text, "ふいんき")
+        let row = toggle.superview?.superview?.subviews.first { $0.accessibilityIdentifier == "relatedCandidateRow" }
+        let correction = row.flatMap { buttons($0).first { $0.title(for: .normal) == "雰囲気" } }
+        guard let correction else { XCTFail("Missing correction candidate"); return }
+        h.tap(correction)
+        XCTAssertEqual(h.proxy.textView.text, "雰囲気")
+        XCTAssertNil(h.proxy.textView.markedTextRange)
+    }
+
     func testEnglishCaseDeduplicationAndBounds() {
         let lower = AiKanaWordPrediction.suggestions(reading: "hel", system: ["hello", "help", "x"], learned: [:])
         XCTAssertEqual(lower.first, "hel")

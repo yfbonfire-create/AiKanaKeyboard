@@ -34,8 +34,8 @@ def apply(root: Path):
     latin.write_text(once(latin.read_text(), old, new, 'preserve prolonged sound mark'))
     controller = root/'KeyboardExtension/KeyboardViewController.swift'
     text = controller.read_text()
-    text = once(text, 'let normal = normalCandidates(for: composingText)',
-                'let normal = AiKanaLatinCandidates.augment(reading: composingText, local: normalCandidates(for: composingText))',
+    text = once(text, 'let base = normalCandidates(for: composingText)',
+                'let base = AiKanaLatinCandidates.augment(reading: composingText, local: normalCandidates(for: composingText))',
                 'Latin candidates in normal lane')
     text = once(text, 'let local = self.normalCandidates(for: reading)',
                 'let local = AiKanaLatinCandidates.augment(reading: reading, local: self.normalCandidates(for: reading))',

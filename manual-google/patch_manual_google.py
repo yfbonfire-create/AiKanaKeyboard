@@ -102,7 +102,7 @@ def apply(root: Path):
         toggleButton.widthAnchor.constraint(equalToConstant: 30).isActive = true
         header.addArrangedSubview(toggleButton)''', 'candidate button without key-layout changes')
     text = once(text, 'fullNormal = Array(normal.prefix(100))',
-                'fullNormal = Array(normal.prefix(300))', 'room for 240 local and 60 network choices')
+                'fullNormal = Array(normal.prefix(400))', 'room for local, proper-name and network choices')
     text = once(text, '''        button.setTitle(value, for: .normal)
         button.setTitleColor(.white, for: .normal)''', '''        let network = networkValues.contains(value)
         button.setTitle(network ? "ネット · " + value : value, for: .normal)

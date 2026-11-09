@@ -200,6 +200,8 @@ settings = {
 sources = [{'path': str(p.relative_to(root))} for p in (root/'KeyboardExtension').glob('*.swift')]
 sources += [{'path': '.ui-harness/App.swift'}, {'path': '.ui-harness/NativeStub.swift'}]
 sources += [{'path': f'input-editing/{name}.swift'} for name in ['AiKanaInputBehavior', 'AiKanaTypeAhead', 'AiKanaKeyboardInteraction']]
+for resource in (root/'RelatedDictionaries').glob('*.sqlite'):
+    sources.append({'path': str(resource.relative_to(root)), 'buildPhase': 'resources'})
 project = {
     'name': 'AiKanaInteractionHarness', 'settings': {'base': settings},
     'targets': {

@@ -17,6 +17,7 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
       private var cachedNormal: [String] = []
       private var cachedSynonyms: [String] = []
       private var cachedParaphrases: [String] = []
+      private var cachedCorrections: [String] = []
       private var cachedAll: [String] = []
       private let learningKey = "AiKana.conversionLearning.v1"
       private var learnedCounts: [String: [String: Int]] = [:]
@@ -887,21 +888,36 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
                   if values.count == 100 { return values }
               }
           }
+          values += AiKanaRelatedDictionary.paraphrases(sources: [reading] + normal,
+                                                        excluding: seen, limit: 100 - values.count)
           return values
       }
 
       private func synonymCandidates(for reading: String, normal: [String]) -> [String] {
           let sources = [reading] + normal
-          return AiKanaOfflineSynonyms.candidates(for: sources, excluding: Set(normal + [reading]))
+          let excluded = Set(normal + [reading])
+          let curated = AiKanaOfflineSynonyms.candidates(for: sources, excluding: excluded)
+          let expanded = AiKanaRelatedDictionary.synonyms(sources: sources,
+              excluding: excluded.union(curated), limit: 100 - curated.count)
+          return curated + expanded
       }
 
       private func candidates() -> [String] {
           guard !composingText.isEmpty else { return [] }
           if cachedReading == composingText { return cachedAll }
-          let normal = normalCandidates(for: composingText)
-          let paraphrases = paraphraseCandidates(for: composingText, normal: normal)
-          let synonyms = synonymCandidates(for: composingText, normal: normal)
+          let base = normalCandidates(for: composingText)
+          var normal = base
+          if mode == .japanese {
+              var seen = Set(base)
+              let names = AiKanaRelatedDictionary.properNames(for: composingText)
+                  .filter { seen.insert($0).inserted }
+              normal.insert(contentsOf: names, at: min(2, normal.count))
+          }
+          let paraphrases = mode == .japanese ? paraphraseCandidates(for: composingText, normal: base) : []
+          let synonyms = mode == .japanese ? synonymCandidates(for: composingText, normal: base) : []
           cachedParaphrases = paraphrases
+          cachedCorrections = mode == .japanese
+              ? AiKanaRelatedDictionary.corrections(for: composingText, excluding: Set(normal)) : []
           let scores = learnedCounts[composingText] ?? [:]
           let positions = Dictionary(uniqueKeysWithValues: normal.enumerated().map { ($0.element, $0.offset) })
           let sortedNormal = normal.sorted {
@@ -914,6 +930,8 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
           cachedSynonyms = synonyms
           let conversions = Set(sortedNormal)
           cachedAll = sortedNormal + (paraphrases + synonyms).filter { !conversions.contains($0) }
+          let displayed = Set(cachedAll)
+          cachedAll += cachedCorrections.filter { !displayed.contains($0) }
           return cachedAll
       }
 
@@ -930,7 +948,8 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
           }
           let all = candidates()
           let selected = all.indices.contains(candidateIndex) ? all[candidateIndex] : nil
-          candidateShelf.setRelatedContext(reading: composingText, paraphrases: cachedParaphrases)
+          candidateShelf.setRelatedContext(reading: composingText, paraphrases: cachedParaphrases,
+                                           corrections: cachedCorrections)
           candidateShelf.update(normal: cachedNormal, synonyms: cachedSynonyms, selected: selected)
       }
 
