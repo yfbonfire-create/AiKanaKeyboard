@@ -1,14 +1,32 @@
 import UIKit
 
-/// Compact, accessible candidate shelf with two synonym lanes and one conversion lane.
-/// In folded mode the full set of candidates becomes a vertically scrollable grid.
+/// Conversion candidates with optional related-word rows and a compact reopen bar.
 final class AiKanaCandidateShelf: UIView {
     var onSelect: ((String) -> Void)?
-    var onCollapseChange: ((Bool) -> Void)?
+    var onHeightChange: (() -> Void)?
+    var hidesKeys: Bool { isCollapsed || showsUtilityGrid }
+    var preferredHeight: CGFloat {
+        if isCollapsed { return 36 }
+        if showsUtilityGrid { return 365 }
+        return activeGroup == nil ? 58 : 89
+    }
     private(set) var isCollapsed = false
 
-    private let lanes: [UIStackView] = (0..<3).map { _ in UIStackView() }
-    private let rows: [UIScrollView] = (0..<3).map { _ in UIScrollView() }
+    private enum Group: Equatable { case synonyms, paraphrases }
+
+    private let header = UIStackView()
+    private let relatedRow = UIStackView()
+    private let conversionRow = UIStackView()
+    private let relatedLane = UIStackView()
+    private let conversionLane = UIStackView()
+    private let relatedScroll = UIScrollView()
+    private let conversionScroll = UIScrollView()
+    private let synonymsButton = UIButton(type: .system)
+    private let paraphrasesButton = UIButton(type: .system)
+    private var activeGroup: Group?
+    private var showsUtilityGrid = false
+    private var reading = ""
+    private var relatedContextChanged = false
     private let expandedScroll = UIScrollView()
     private let expandedStack = UIStackView()
     private let toggleButton = UIButton(type: .system)
@@ -16,6 +34,7 @@ final class AiKanaCandidateShelf: UIView {
     private let reopenButton = UIButton(type: .system)
     private var fullNormal: [String] = []
     private var fullSynonyms: [String] = []
+    private var fullParaphrases: [String] = []
     private var selected: String?
     private let compactColor = UIColor(red: 0.12, green: 0.14, blue: 0.18, alpha: 1)
 
@@ -35,7 +54,6 @@ final class AiKanaCandidateShelf: UIView {
         ])
 
         // Identify the active keyboard extension build when testing sideloaded IPAs.
-        let header = UIStackView()
         header.axis = .horizontal
         header.alignment = .center
         versionLabel.text = "AiKana 2.8"
@@ -49,44 +67,18 @@ final class AiKanaCandidateShelf: UIView {
         toggleButton.titleLabel?.font = .boldSystemFont(ofSize: 17)
         toggleButton.heightAnchor.constraint(equalToConstant: 18).isActive = true
         toggleButton.addTarget(self, action: #selector(toggle), for: .touchUpInside)
-        toggleButton.accessibilityLabel = "キーボードをたたむ"
+        toggleButton.accessibilityLabel = "キーボードを閉じる"
+        toggleButton.accessibilityIdentifier = "keyboardCollapse"
         column.addArrangedSubview(header)
 
-        for index in 0..<3 {
-            let horizontal = UIStackView()
-            horizontal.axis = .horizontal
-            horizontal.spacing = 2
-            let label = UILabel()
-            label.text = index == 0 ? "類語" : (index == 1 ? "言換" : "変換")
-            label.font = .systemFont(ofSize: 11, weight: .medium)
-            label.textColor = UIColor(red: 0.55, green: 0.76, blue: 1, alpha: 1)
-            label.textAlignment = .center
-            label.widthAnchor.constraint(equalToConstant: 30).isActive = true
-            horizontal.addArrangedSubview(label)
-            let scroll = rows[index]
-            scroll.showsHorizontalScrollIndicator = false
-            scroll.alwaysBounceHorizontal = true
-            scroll.backgroundColor = UIColor(red: 0.12, green: 0.14, blue: 0.18, alpha: 0.55)
-            scroll.layer.cornerRadius = 5
-            scroll.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-            scroll.widthAnchor.constraint(greaterThanOrEqualToConstant: 60).isActive = true
-            let stack = lanes[index]
-            stack.axis = .horizontal
-            stack.alignment = .fill
-            stack.spacing = 2
-            stack.translatesAutoresizingMaskIntoConstraints = false
-            scroll.addSubview(stack)
-            NSLayoutConstraint.activate([
-                stack.leadingAnchor.constraint(equalTo: scroll.contentLayoutGuide.leadingAnchor),
-                stack.trailingAnchor.constraint(equalTo: scroll.contentLayoutGuide.trailingAnchor),
-                stack.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor),
-                stack.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor),
-                stack.heightAnchor.constraint(equalTo: scroll.frameLayoutGuide.heightAnchor)
-            ])
-            horizontal.addArrangedSubview(scroll)
-            horizontal.heightAnchor.constraint(equalToConstant: 28).isActive = true
-            column.addArrangedSubview(horizontal)
-        }
+        configureRow(relatedRow, scroll: relatedScroll, lane: relatedLane)
+        configureRow(conversionRow, scroll: conversionScroll, lane: conversionLane)
+        configureGroupButton(synonymsButton, title: "類語", color: .systemTeal, group: .synonyms)
+        configureGroupButton(paraphrasesButton, title: "言換", color: .systemOrange, group: .paraphrases)
+        conversionRow.insertArrangedSubview(synonymsButton, at: 0)
+        conversionRow.insertArrangedSubview(paraphrasesButton, at: 1)
+        column.addArrangedSubview(relatedRow)
+        column.addArrangedSubview(conversionRow)
 
         expandedStack.axis = .vertical
         expandedStack.spacing = 3
@@ -108,55 +100,146 @@ final class AiKanaCandidateShelf: UIView {
         reopenButton.backgroundColor = compactColor
         reopenButton.layer.cornerRadius = 8
         reopenButton.titleLabel?.font = .systemFont(ofSize: 13, weight: .medium)
-        reopenButton.heightAnchor.constraint(equalToConstant: 31).isActive = true
+        let reopenHeight = reopenButton.heightAnchor.constraint(equalToConstant: 31)
+        reopenHeight.priority = .defaultHigh
+        reopenHeight.isActive = true
         reopenButton.addTarget(self, action: #selector(toggle), for: .touchUpInside)
         column.addArrangedSubview(reopenButton)
-        reopenButton.isHidden = true
+        reopenButton.accessibilityIdentifier = "keyboardReopen"
+        relatedRow.accessibilityIdentifier = "relatedCandidateRow"
+        updateVisibility()
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) unsupported") }
 
+    private func configureRow(_ row: UIStackView, scroll: UIScrollView, lane: UIStackView) {
+        row.axis = .horizontal
+        row.spacing = 3
+        scroll.showsHorizontalScrollIndicator = false
+        scroll.backgroundColor = compactColor
+        scroll.layer.cornerRadius = 5
+        lane.axis = .horizontal
+        lane.alignment = .center
+        lane.spacing = 2
+        lane.translatesAutoresizingMaskIntoConstraints = false
+        scroll.addSubview(lane)
+        NSLayoutConstraint.activate([
+            lane.leadingAnchor.constraint(equalTo: scroll.contentLayoutGuide.leadingAnchor),
+            lane.trailingAnchor.constraint(equalTo: scroll.contentLayoutGuide.trailingAnchor),
+            lane.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor),
+            lane.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor),
+            lane.heightAnchor.constraint(equalTo: scroll.frameLayoutGuide.heightAnchor)
+        ])
+        row.addArrangedSubview(scroll)
+        let height = row.heightAnchor.constraint(equalToConstant: 28)
+        height.priority = .defaultHigh
+        height.isActive = true
+    }
+
+    private func configureGroupButton(_ button: UIButton, title: String, color: UIColor, group: Group) {
+        button.setTitle(title, for: .normal)
+        button.setTitleColor(color, for: .normal)
+        button.titleLabel?.font = .systemFont(ofSize: 12, weight: .semibold)
+        button.backgroundColor = color.withAlphaComponent(0.20)
+        button.layer.cornerRadius = 6
+        button.setContentCompressionResistancePriority(.required, for: .horizontal)
+        button.contentEdgeInsets = UIEdgeInsets(top: 0, left: 5, bottom: 0, right: 5)
+        button.addAction(UIAction { [weak self] _ in
+            guard let self else { return }
+            self.activeGroup = self.activeGroup == group ? nil : group
+            self.relatedScroll.setContentOffset(.zero, animated: false)
+            self.renderRelated()
+            self.updateVisibility()
+            self.onHeightChange?()
+        }, for: .touchUpInside)
+    }
+
     @objc private func toggle() {
-        setCollapsed(!isCollapsed)
+        if showsUtilityGrid { setUtilityGrid(false) }
+        else { setCollapsed(!isCollapsed) }
     }
 
     func setCollapsed(_ collapsed: Bool) {
-        guard isCollapsed != collapsed else { return }
+        guard isCollapsed != collapsed || showsUtilityGrid else { return }
         isCollapsed = collapsed
-        toggleButton.isHidden = collapsed
-        expandedScroll.isHidden = !collapsed
-        reopenButton.isHidden = !collapsed
-        renderExpanded()
-        onCollapseChange?(collapsed)
+        showsUtilityGrid = false
+        activeGroup = nil
+        updateVisibility()
+        onHeightChange?()
+    }
+
+    func setUtilityGrid(_ visible: Bool) {
+        guard showsUtilityGrid != visible else { return }
+        showsUtilityGrid = visible
+        isCollapsed = false
+        activeGroup = nil
+        if visible { renderExpanded() }
+        updateVisibility()
+        onHeightChange?()
+    }
+
+    private func updateVisibility() {
+        header.isHidden = hidesKeys
+        relatedRow.isHidden = hidesKeys || activeGroup == nil
+        conversionRow.isHidden = hidesKeys
+        expandedScroll.isHidden = !showsUtilityGrid
+        reopenButton.isHidden = !hidesKeys
+        synonymsButton.isHidden = fullSynonyms.isEmpty
+        paraphrasesButton.isHidden = fullParaphrases.isEmpty
+        synonymsButton.isSelected = activeGroup == .synonyms
+        paraphrasesButton.isSelected = activeGroup == .paraphrases
+    }
+
+    func setRelatedContext(reading: String, paraphrases: [String]) {
+        if self.reading != reading {
+            relatedContextChanged = activeGroup != nil
+            activeGroup = nil
+            conversionScroll.setContentOffset(.zero, animated: false)
+            relatedScroll.setContentOffset(.zero, animated: false)
+        }
+        self.reading = reading
+        fullParaphrases = paraphrases
     }
 
     func update(normal: [String], synonyms: [String], selected: String?) {
+        let previousHeight = preferredHeight
         fullNormal = Array(normal.prefix(100))
-        fullSynonyms = Array(synonyms.prefix(100))
+        let conversions = Set(fullNormal)
+        fullSynonyms = Array(synonyms.prefix(100)).filter { !conversions.contains($0) }
+        fullParaphrases.removeAll { conversions.contains($0) }
         self.selected = selected
-        // Distribute distinct synonym choices across two rows.
-        let half = (fullSynonyms.count + 1) / 2
-        let upper = Array(fullSynonyms.prefix(half))
-        let lower = Array(fullSynonyms.dropFirst(half))
-        for (index, values) in [upper, lower, fullNormal].enumerated() {
-            let stack = lanes[index]
-            stack.arrangedSubviews.forEach {
-                stack.removeArrangedSubview($0)
-                $0.removeFromSuperview()
-            }
-            if values.isEmpty {
-                let hint = UILabel()
-                hint.text = index == 2 ? "かなを入力すると変換候補を表示" : "候補なし"
-                hint.textColor = UIColor(white: 0.60, alpha: 1)
-                hint.font = .systemFont(ofSize: 11)
-                stack.addArrangedSubview(hint)
-            } else {
-                for value in values {
-                    stack.addArrangedSubview(makeChip(value))
-                }
-            }
+        if (activeGroup == .synonyms && fullSynonyms.isEmpty) ||
+            (activeGroup == .paraphrases && fullParaphrases.isEmpty) {
+            activeGroup = nil
         }
-        if isCollapsed { renderExpanded() }
+        render(fullNormal, in: conversionLane)
+        if fullNormal.isEmpty {
+            let hint = UILabel()
+            hint.text = "入力すると変換候補を表示"
+            hint.textColor = UIColor(white: 0.60, alpha: 1)
+            hint.font = .systemFont(ofSize: 11)
+            conversionLane.addArrangedSubview(hint)
+        }
+        renderRelated()
+        if showsUtilityGrid { renderExpanded() }
+        updateVisibility()
+        if preferredHeight != previousHeight || relatedContextChanged { onHeightChange?() }
+        relatedContextChanged = false
+    }
+
+    private func renderRelated() {
+        let values: [String]
+        switch activeGroup {
+        case .synonyms: values = fullSynonyms
+        case .paraphrases: values = fullParaphrases
+        case nil: values = []
+        }
+        render(values, in: relatedLane)
+    }
+
+    private func render(_ values: [String], in lane: UIStackView) {
+        lane.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        for value in values { lane.addArrangedSubview(makeChip(value)) }
     }
 
     private func makeChip(_ value: String) -> UIButton {
@@ -179,8 +262,7 @@ final class AiKanaCandidateShelf: UIView {
             expandedStack.removeArrangedSubview($0)
             $0.removeFromSuperview()
         }
-        let normalSet = Set(fullNormal)
-        let values = fullNormal + fullSynonyms.filter { !normalSet.contains($0) }
+        let values = fullNormal
         // Short-word readings can show three columns; longer phrases keep two
         // wide columns so users can still recognize what they are selecting.
         let shortCount = values.filter { $0.count <= 6 }.count

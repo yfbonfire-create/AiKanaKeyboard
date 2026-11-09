@@ -49,14 +49,16 @@ def apply(root: Path):
     text = once(text, '''          cachedReading = composingText
           cachedNormal = sortedNormal
           cachedSynonyms = synonyms
-          cachedAll = sortedNormal + synonyms''', '''          let extras = AiKanaGoogleCandidates.additions(googleWords, excluding: sortedNormal)
+          let conversions = Set(sortedNormal)
+          cachedAll = sortedNormal + (paraphrases + synonyms).filter { !conversions.contains($0) }''', '''          let extras = AiKanaGoogleCandidates.additions(googleWords, excluding: sortedNormal)
           let merged = AiKanaGoogleCandidates.merge(local: sortedNormal, network: extras)
           candidateShelf.setNetworkLookup(enabled: AiKanaGoogleCandidates.isEligible(composingText),
               loading: googleRequestToken != nil, values: Set(extras))
           cachedReading = composingText
           cachedNormal = merged
           cachedSynonyms = synonyms
-          cachedAll = merged + synonyms.filter { !merged.contains($0) }''', 'non-default manual additions')
+          let conversions = Set(merged)
+          cachedAll = merged + (paraphrases + synonyms).filter { !conversions.contains($0) }''', 'non-default manual additions')
     text = once(text, '''      private func refreshCandidates() {
           updateInputActionKeyLabels()''', '''      private func refreshCandidates() {
           synchronizeGoogleContext()

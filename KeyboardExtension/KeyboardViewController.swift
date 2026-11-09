@@ -16,6 +16,7 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
       private var cachedReading = ""
       private var cachedNormal: [String] = []
       private var cachedSynonyms: [String] = []
+      private var cachedParaphrases: [String] = []
       private var cachedAll: [String] = []
       private let learningKey = "AiKana.conversionLearning.v1"
       private var learnedCounts: [String: [String: Int]] = [:]
@@ -156,6 +157,7 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
       private let candidateShelf = AiKanaCandidateShelf()
       private var candidateShelfHeight: NSLayoutConstraint?
       private var keyboardHeight: NSLayoutConstraint?
+      private var keyboardTop: NSLayoutConstraint?
       private var keyboardIsCollapsed = false
       private let kana: [String: [String]] = [
           "あ": ["あ", "い", "う", "え", "お"],
@@ -313,9 +315,11 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
               candidateLabel.topAnchor.constraint(equalTo: view.topAnchor, constant: 8),
               candidateLabel.heightAnchor.constraint(equalToConstant: 35)
           ])
-          let shelfHeight = candidateShelf.heightAnchor.constraint(equalToConstant: 116)
+          let shelfHeight = candidateShelf.heightAnchor.constraint(equalToConstant: candidateShelf.preferredHeight)
+          let keysTop = keyboardStack.topAnchor.constraint(equalTo: candidateShelf.bottomAnchor, constant: 3)
+          keyboardTop = keysTop
           candidateShelfHeight = shelfHeight
-          let height = view.heightAnchor.constraint(equalToConstant: 322)
+          let height = view.heightAnchor.constraint(equalToConstant: candidateShelf.preferredHeight + 206)
           keyboardHeight = height
           NSLayoutConstraint.activate([
               height,
@@ -325,14 +329,14 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
               candidateShelf.topAnchor.constraint(equalTo: view.topAnchor, constant: 2),
               keyboardStack.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 3),
               keyboardStack.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -3),
-              keyboardStack.topAnchor.constraint(equalTo: candidateShelf.bottomAnchor, constant: 3),
+              keysTop,
               keyboardStack.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -3)
           ])
           candidateShelf.onSelect = { [weak self] text in
               self?.commitCandidateText(text)
           }
-          candidateShelf.onCollapseChange = { [weak self] collapsed in
-              self?.setKeyboardCollapsed(collapsed)
+          candidateShelf.onHeightChange = { [weak self] in
+              self?.updateKeyboardHeight()
           }
           let down = UISwipeGestureRecognizer(target: self, action: #selector(collapseWithSwipe))
           down.direction = .down
@@ -352,26 +356,25 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
       }
 
       @objc private func collapseWithSwipe() {
-          guard mode == .japanese else { return }
           candidateShelf.setCollapsed(true)
       }
 
-      private func setKeyboardCollapsed(_ collapsed: Bool) {
-          stopBackspaceRepeat()
-          keyboardIsCollapsed = collapsed
-          if !collapsed && !utilityCandidates.isEmpty {
+      private func updateKeyboardHeight() {
+          let hidesKeys = candidateShelf.hidesKeys
+          let reopened = keyboardIsCollapsed && !hidesKeys
+          if hidesKeys { stopBackspaceRepeat() }
+          keyboardIsCollapsed = hidesKeys
+          keyboardStack.isHidden = hidesKeys
+          keyboardTop?.isActive = !hidesKeys
+          candidateShelfHeight?.constant = candidateShelf.preferredHeight
+          keyboardHeight?.constant = candidateShelf.preferredHeight + (hidesKeys ? 4 : 206)
+          if hidesKeys { candidateLabel.isHidden = true }
+          if reopened {
               utilityCandidates = []
+              showKeyboard()
               refreshCandidates()
           }
-          keyboardStack.isHidden = collapsed
-          candidateShelfHeight?.constant = collapsed ? 365 : 116
-          keyboardHeight?.constant = collapsed ? 385 : 322
-          if !collapsed {
-              // Reopening always returns to the typing layout, including
-              // after showing date/time suggestions or the utility menu.
-              showKeyboard()
-          }
-          view.layoutIfNeeded()
+          view.setNeedsLayout()
       }
 
       private func showKeyboard() {
@@ -688,8 +691,8 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
               formatter.dateFormat = pattern
               return formatter.string(from: date)
           }
-          candidateShelf.update(normal: utilityCandidates, synonyms: [], selected: nil)
-          candidateShelf.setCollapsed(true)
+          refreshCandidates()
+          candidateShelf.setUtilityGrid(true)
       }
 
       private func transformLastKana() {
@@ -874,29 +877,31 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
           return values
       }
 
-      private func synonymCandidates(for reading: String, normal: [String]) -> [String] {
-          let sources = [reading] + normal
-          let normalSet = Set(normal)
-          var seen = normalSet
+      private func paraphraseCandidates(for reading: String, normal: [String]) -> [String] {
+          guard !reading.isEmpty else { return [] }
+          var seen = Set(normal + [reading])
           var values: [String] = []
-          for source in sources {
+          for source in [reading] + normal {
               for word in paraphraseDictionary[source] ?? [] where seen.insert(word).inserted {
                   values.append(word)
+                  if values.count == 100 { return values }
               }
           }
-          for word in AiKanaOfflineSynonyms.candidates(
-              for: sources, excluding: seen, limit: 100 - values.count
-          ) where seen.insert(word).inserted {
-              values.append(word)
-          }
-          return Array(values.prefix(100))
+          return values
+      }
+
+      private func synonymCandidates(for reading: String, normal: [String]) -> [String] {
+          let sources = [reading] + normal
+          return AiKanaOfflineSynonyms.candidates(for: sources, excluding: Set(normal + [reading]))
       }
 
       private func candidates() -> [String] {
           guard !composingText.isEmpty else { return [] }
           if cachedReading == composingText { return cachedAll }
           let normal = normalCandidates(for: composingText)
+          let paraphrases = paraphraseCandidates(for: composingText, normal: normal)
           let synonyms = synonymCandidates(for: composingText, normal: normal)
+          cachedParaphrases = paraphrases
           let scores = learnedCounts[composingText] ?? [:]
           let positions = Dictionary(uniqueKeysWithValues: normal.enumerated().map { ($0.element, $0.offset) })
           let sortedNormal = normal.sorted {
@@ -907,21 +912,25 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
           cachedReading = composingText
           cachedNormal = sortedNormal
           cachedSynonyms = synonyms
-          cachedAll = sortedNormal + synonyms
+          let conversions = Set(sortedNormal)
+          cachedAll = sortedNormal + (paraphrases + synonyms).filter { !conversions.contains($0) }
           return cachedAll
       }
 
       private func refreshCandidates() {
           if !utilityCandidates.isEmpty {
+              candidateShelf.setRelatedContext(reading: "", paraphrases: [])
               candidateShelf.update(normal: utilityCandidates, synonyms: [], selected: nil)
               return
           }
           guard !composingText.isEmpty else {
+              candidateShelf.setRelatedContext(reading: "", paraphrases: [])
               candidateShelf.update(normal: [], synonyms: [], selected: nil)
               return
           }
           let all = candidates()
           let selected = all.indices.contains(candidateIndex) ? all[candidateIndex] : nil
+          candidateShelf.setRelatedContext(reading: composingText, paraphrases: cachedParaphrases)
           candidateShelf.update(normal: cachedNormal, synonyms: cachedSynonyms, selected: selected)
       }
 

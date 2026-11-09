@@ -7,7 +7,7 @@ s = path.read_text()
 anchor = "runpy.run_path(str(root / 'manual-google/integrate.py'))['apply'](root)"
 assert s.count(anchor) == 1
 s = s.replace(anchor, anchor + "\nrunpy.run_path(str(root / 'candidate-fix/apply.py'))['apply'](root)")
-s = s.replace('2.10.1', '2.11.0').replace("['CURRENT_PROJECT_VERSION'] = '19'", "['CURRENT_PROJECT_VERSION'] = '20'")
-s = s.replace('2.11.0/19', '2.11.0/20')
+s = s.replace('2.10.1', '2.12.0').replace("['CURRENT_PROJECT_VERSION'] = '19'", "['CURRENT_PROJECT_VERSION'] = '21'")
+s = s.replace('2.12.0/19', '2.12.0/21')
 path.write_text(s)
-print('Enabled native 2.11.0 / Build 20 candidate-add fix and offline English completion')
+print('Enabled native 2.12.0 / Build 21 candidate-add fix and offline English completion')

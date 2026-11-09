@@ -207,6 +207,46 @@ final class CandidateFixUITests: XCTestCase {
         XCTAssertEqual(h.proxy.textView.text, "Android")
         XCTAssertEqual(h.buttons.count, 20)
     }
+    func testCollapseShowsOnlyReopenAndKeepsComposition() {
+        let h = Harness()
+        kana(h)
+        h.tap(button(h, "keyboardCollapse")!)
+        let reopen = button(h, "keyboardReopen")!
+        XCTAssertFalse(reopen.isHidden)
+        XCTAssertEqual(h.proxy.textView.text, "かな")
+        XCTAssertNotNil(h.proxy.textView.markedTextRange)
+        let heights = h.controller.view.constraints.filter { $0.firstAttribute == .height && $0.secondItem == nil }
+        XCTAssertTrue(heights.contains { $0.constant == 40 })
+        h.tap(reopen)
+        XCTAssertTrue(reopen.isHidden)
+        XCTAssertEqual(h.proxy.textView.text, "かな")
+        XCTAssertEqual(h.buttons.count, 20)
+        XCTAssertTrue(heights.contains { $0.constant > 200 })
+    }
+
+    func testRelatedGroupsOpenOneRowAndCloseWhenReadingChanges() {
+        let shelf = AiKanaCandidateShelf()
+        shelf.setRelatedContext(reading: "たのしい", paraphrases: ["気分が弾む"])
+        shelf.update(normal: ["楽しい"], synonyms: ["愉快"], selected: "楽しい")
+        let row = shelf.subviews.flatMap(\.subviews).first { $0.accessibilityIdentifier == "relatedCandidateRow" }!
+        let choices = buttons(shelf)
+        let synonyms = choices.first { $0.title(for: .normal) == "類語" }!
+        let paraphrases = choices.first { $0.title(for: .normal) == "言換" }!
+        XCTAssertTrue(row.isHidden)
+        XCTAssertFalse(synonyms.isHidden)
+        XCTAssertFalse(paraphrases.isHidden)
+        synonyms.sendActions(for: .touchUpInside)
+        XCTAssertFalse(row.isHidden)
+        XCTAssertEqual(buttons(row).map { $0.title(for: .normal) }, ["愉快"])
+        paraphrases.sendActions(for: .touchUpInside)
+        XCTAssertEqual(buttons(row).map { $0.title(for: .normal) }, ["気分が弾む"])
+        shelf.setRelatedContext(reading: "かな", paraphrases: [])
+        shelf.update(normal: ["仮名"], synonyms: [], selected: "仮名")
+        XCTAssertTrue(row.isHidden)
+        XCTAssertTrue(synonyms.isHidden)
+        XCTAssertTrue(paraphrases.isHidden)
+    }
+
     func testEnglishCaseDeduplicationAndBounds() {
         let lower = AiKanaWordPrediction.suggestions(reading: "hel", system: ["hello", "help", "x"], learned: [:])
         XCTAssertEqual(lower.first, "hel")
