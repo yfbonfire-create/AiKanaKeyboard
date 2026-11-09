@@ -20,7 +20,7 @@ struct KanaBehaviorTests {
         cycle("あ", ["ぁ", "あ"])
         cycle("つ", ["っ", "づ", "つ"])
         cycle("や", ["ゃ", "や"])
-        precondition(KanaKeyBehavior.punctuationFlick == ["、", "。", "？", "。", "！"])
+        precondition(KanaKeyBehavior.punctuationFlick == ["、", "。", "？", "〜", "！"])
         precondition(KanaKeyBehavior.directionIndex(dx: 0, dy: 40) == 4, "Down flick incorrectly mapped")
         precondition(KanaKeyBehavior.directionIndex(dx: 8, dy: 36) == 4, "Diagonal down incorrectly mapped")
         precondition(KanaKeyBehavior.directionIndex(dx: 0, dy: -40) == 2, "Up flick incorrectly mapped")

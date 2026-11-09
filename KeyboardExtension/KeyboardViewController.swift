@@ -413,7 +413,7 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
               left.distribution = .fillEqually
               left.spacing = 3
               left.addArrangedSubview(makeKeyRow(["ABC", "ま", "や", "ら"]))
-              left.addArrangedSubview(makeKeyRow(["定型文", "゛小", "わ", "、。"]))
+              left.addArrangedSubview(makeKeyRow(["定型文", "゛小", "わ", "、"]))
               let confirm = makeKey(composingText.isEmpty ? "改行" : "確定")
               confirm.titleLabel?.font = .systemFont(ofSize: 20, weight: .semibold)
               lower.addArrangedSubview(left)
@@ -455,7 +455,7 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
           if mode == .japanese {
               if let options = kana[key] {
                   addDirectionalHints(to: button, options: options)
-              } else if key == "、。" {
+              } else if key == "、" {
                   addDirectionalHints(to: button, options: KanaKeyBehavior.punctuationFlick)
               } else if key == "゛小" {
                   button.accessibilityIdentifier = "kanaModifier"
@@ -463,7 +463,7 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
                   updateModifierKeyAppearance()
               }
           }
-          if mode == .japanese && (kana[key] != nil || key == "、。" || key == "⚙" || key == "゛小") {
+          if mode == .japanese && (kana[key] != nil || key == "、" || key == "⚙" || key == "゛小") {
               button.onFlick = { [weak self, weak button] phase, translation in
                   guard let self, let button else { return }
                   self.processFlick(for: button, phase: phase, translation: translation)
@@ -622,7 +622,7 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
               } else {
                   heldModifierSource = nil
                   heldFlickOptions = key == "⚙" ? ["⚙", "日時", "貼付", "定型文", "⚙"] :
-                      (key == "、。" ? KanaKeyBehavior.punctuationFlick : kana[key])
+                      (key == "、" ? KanaKeyBehavior.punctuationFlick : kana[key])
               }
           }
           guard let options = heldFlickOptions, options.count == 5 else {
@@ -644,7 +644,7 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
               guard !options[index].isEmpty else { return }
               if isModifier { applyModifierChoice(options[index], expectedSource: source) }
               else if key == "⚙" { handleGearGesture(index) }
-              else if key == "、。" { insertPunctuation(options[index]) }
+              else if key == "、" { insertPunctuation(options[index]) }
               else { appendKana(options[index]) }
           case .cancelled:
               heldFlickOptions = nil
@@ -800,7 +800,7 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
                               commitComposition()
                               advanceToNextInputMode()
 
-                          case "、。":
+                          case "、":
                               insertPunctuation("、")
 
                           case "゛小", "小", "゛", "゜":

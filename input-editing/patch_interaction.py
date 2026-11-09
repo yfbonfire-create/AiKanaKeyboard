@@ -52,7 +52,7 @@ def apply(root: Path):
           switch mode {
           case .japanese:
               // Four equal-height rows, five equal-width keys per row.
-              // Arrows flank た/は; space is next to ら; enter is next to 、。.
+              // Arrows flank た/は; space is next to ら; enter is next to the punctuation key.
               for row in AiKanaKeyboardInteraction.kanaRows(
                   space: inputActionLabels.space, enter: inputActionLabels.enter
               ) { addRow(row) }
@@ -60,7 +60,7 @@ def apply(root: Path):
               addRow(Array("1234567890").map(String.init))
               addRow(Array(englishUppercase ? "QWERTYUIOP" : "qwertyuiop").map(String.init))
               addRow(Array(englishUppercase ? "ASDFGHJKL" : "asdfghjkl").map(String.init))
-              addRow(Array(englishUppercase ? "ZXCVBNM" : "zxcvbnm").map(String.init) + [",", "．"])
+              addRow(Array(englishUppercase ? "ZXCVBNM" : "zxcvbnm").map(String.init) + [",", "."])
               addRow(["あA1", "⇧", "空白", "⌫", "改行"])
           case .symbols:
               if symbolSecondPage {
@@ -257,10 +257,6 @@ def apply(root: Path):
               return
           }
           if let pair =''', 'half-width parentheses from the @ flick')
-    text = once(text, '''              else if key == "、。" { insertPunctuation(options[index]) }
-              else { appendKana(options[index]) }''', '''              else if key == "、。" { insertPunctuation(options[index]) }
-              else if key == "や" && options[index] == "（" { beginBracketPair("（）") }
-              else { appendKana(options[index]) }''', 'full-width parentheses from the や flick')
     text = once(text, '''      private func deleteOneCharacter(refreshLayout: Bool = true) {
           if !composingText.isEmpty {
               composingText.removeLast()''', '''      private func deleteOneCharacter(refreshLayout: Bool = true) {

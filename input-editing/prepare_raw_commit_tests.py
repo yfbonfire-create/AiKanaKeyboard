@@ -160,7 +160,7 @@ final class RawCommitRegressionTests: XCTestCase {
     func testCommaAndPeriodUseTheSameExplicitCommitWithoutNewline() {
         for delta in [CGPoint.zero, CGPoint(x: -40, y: 0)] {
             let (h, proxy) = delayedHarness()
-            h.flick(h.key("、。"), delta)
+            h.flick(h.key("、"), delta)
             let expected = delta == .zero ? "、" : "。"
             h.tap(h.control("inputCommit")); proxy.flush()
             XCTAssertEqual(proxy.textView.text, expected)

@@ -7,7 +7,7 @@ struct InteractionTests {
         precondition(rows.count == 4 && rows.allSatisfy { $0.count == 5 })
         precondition(rows[1] == ["←", "た", "な", "は", "→"])
         precondition(rows[2][3] == "ら" && rows[2][4] == "空白")
-        precondition(rows[3][3] == "、。" && rows[3][4] == "改行")
+        precondition(rows[3][3] == "、" && rows[3][4] == "改行")
         precondition(rows.flatMap { $0 }.filter { $0 == "あA1" }.count == 1)
         let pending = AiKanaKeyboardInteraction.kanaRows(space: "無変換", enter: "確定")
         precondition(pending[2][4] == "無変換" && pending[3][4] == "確定")

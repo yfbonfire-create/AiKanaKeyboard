@@ -33,5 +33,5 @@ enum KanaKeyBehavior {
     }
 
     // Tap: 、 / left: 。 / up: ？ / right: 。 / down: ！
-    static let punctuationFlick = ["、", "。", "？", "。", "！"]
+    static let punctuationFlick = ["、", "。", "？", "〜", "！"]
 }

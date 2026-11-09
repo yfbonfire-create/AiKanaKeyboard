@@ -203,8 +203,8 @@ jobs:
           for folder, identifier in [(app, 'jp.aikana.keyboard.v2'), (ext, 'jp.aikana.keyboard.v2.extension')]:
               info = plistlib.loads((folder/'Info.plist').read_bytes())
               assert info['CFBundleIdentifier'] == identifier
-              assert info['CFBundleShortVersionString'] == '2.13.3'
-              assert info['CFBundleVersion'] == '25'
+              assert info['CFBundleShortVersionString'] == '2.13.4'
+              assert info['CFBundleVersion'] == '26'
           info = plistlib.loads((ext/'Info.plist').read_bytes())
           assert info['NSExtension']['NSExtensionAttributes']['RequestsOpenAccess'] is True
           info = json.loads((ext/'build-info.json').read_text())
@@ -227,13 +227,13 @@ jobs:
           PY
           mkdir -p dist/Payload
           cp -R "$APP" dist/Payload/
-          (cd dist && zip -qry AiKanaKeyboard-2.13.3-native-Mozc-unsigned.ipa Payload)
-          unzip -t dist/AiKanaKeyboard-2.13.3-native-Mozc-unsigned.ipa
+          (cd dist && zip -qry AiKanaKeyboard-2.13.4-native-Mozc-unsigned.ipa Payload)
+          unzip -t dist/AiKanaKeyboard-2.13.4-native-Mozc-unsigned.ipa
           shasum -a 256 dist/*.ipa > dist/SHA256SUMS.txt
       - name: Upload native IPA
         uses: actions/upload-artifact@v4
         with:
-          name: AiKanaKeyboard-2.13.3-native-Mozc-unsigned-IPA
+          name: AiKanaKeyboard-2.13.4-native-Mozc-unsigned-IPA
           path: |
             dist/*.ipa
             dist/SHA256SUMS.txt

@@ -34,9 +34,8 @@ enum AiKanaInputBehavior {
     }
 
     static func bracketCandidates(for pair: String) -> [String] {
-        guard pair == "()" || pair == "（）" else { return [] }
-        let other = pair == "()" ? "（）" : "()"
-        return [pair, other, "「」", "『』", "【】", "〔〕", "［］", "[]",
+        guard pair == "()" else { return [] }
+        return ["()", "（）", "「」", "『』", "【】", "〔〕", "［］", "[]",
                 "｛｝", "{}", "〈〉", "《》", "＜＞", "<>", "〖〗", "〘〙", "〚〛",
                 "“”", "‘’", "\"\"", "''"]
     }
