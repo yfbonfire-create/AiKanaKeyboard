@@ -101,6 +101,13 @@ def apply(root: Path):
     s = once(s, 'let positions = Dictionary(uniqueKeysWithValues: normal.enumerated().map { ($0.element, $0.offset) })',
              'let positions = Dictionary(normal.enumerated().map { ($0.element, $0.offset) }, uniquingKeysWith: min)',
              'defensive duplicate ranking')
+    s = once(s, '''          cachedCorrections = mode == .japanese
+              ? AiKanaRelatedDictionary.corrections(for: composingText, excluding: Set(normal)) : []''',
+             '''          cachedCorrections = mode == .english
+              ? englishPredictor.corrections(for: composingText)
+              : mode == .japanese
+                  ? AiKanaRelatedDictionary.corrections(for: composingText, excluding: Set(normal)) : []''',
+             'English spelling suggestions use the existing optional correction lane')
     assert 'present(alert' not in s[s.index('private var googleClient'):s.index('private var candidateIndex')]
     assert 'perform(getter)' not in s and 'NSSelectorFromString("documentIdentifier")' not in s
     path.write_text(s)

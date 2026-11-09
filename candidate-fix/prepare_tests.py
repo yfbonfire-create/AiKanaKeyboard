@@ -280,6 +280,31 @@ final class CandidateFixUITests: XCTestCase {
         XCTAssertNil(h.proxy.textView.markedTextRange)
     }
 
+    func testEnglishSpellingCorrectionIsOptionalAndPreservesCase() {
+        let h = Harness()
+        enterEnglish(h, "teh")
+        XCTAssertEqual(h.proxy.textView.text, "teh")
+        guard let toggle = buttons(h.controller.view).first(where: { $0.title(for: .normal) == "訂正" })
+        else { XCTFail("Missing English correction tab"); return }
+        XCTAssertFalse(toggle.isHidden)
+        h.tap(toggle)
+        XCTAssertEqual(h.proxy.textView.text, "teh")
+        let row = toggle.superview?.superview?.subviews.first { $0.accessibilityIdentifier == "relatedCandidateRow" }
+        guard let correction = row.flatMap({ buttons($0).first { $0.title(for: .normal) == "the" } })
+        else { XCTFail("Missing spelling suggestion"); return }
+        h.tap(correction)
+        XCTAssertEqual(h.proxy.textView.text, "the")
+        XCTAssertNil(h.proxy.textView.markedTextRange)
+
+        let raw = Harness()
+        enterEnglish(raw, "teh")
+        raw.tap(raw.control("inputCommit"))
+        XCTAssertEqual(raw.proxy.textView.text, "teh")
+        XCTAssertEqual(AiKanaWordPrediction.spellingSuggestions(reading: "RECIEVE", system: ["receive"]), ["RECEIVE"])
+        XCTAssertEqual(AiKanaWordPrediction.spellingSuggestions(reading: "Helo", system: ["hello"]), ["Hello"])
+        XCTAssertTrue(AiKanaWordPrediction.spellingSuggestions(reading: "hello", system: ["help"]).isEmpty)
+    }
+
     func testEnglishCaseDeduplicationAndBounds() {
         let lower = AiKanaWordPrediction.suggestions(reading: "hel", system: ["hello", "help", "x"], learned: [:])
         XCTAssertEqual(lower.first, "hel")

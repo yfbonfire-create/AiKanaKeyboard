@@ -1,14 +1,30 @@
 import UIKit
 
-/// English word completion only. No automatic replacement, translation or network.
+/// Offline English completion and optional spelling suggestions.
 final class AiKanaWordPrediction {
     private let queue = DispatchQueue(label: "jp.aikana.english-completion", qos: .userInitiated)
     private let lock = NSLock()
     private var generation: UInt64 = 0
     private var checker: UITextChecker? // Accessed only on queue, lazily created.
-    private var cache: [String: [String]] = [:] // Main-thread owned.
+    private struct Results {
+        var completions: [String] = []
+        var corrections: [String] = []
+    }
+
+    private var cache: [String: Results] = [:] // Main-thread owned.
     private var pending: String?
     private static let common = "hello help helpful helping thank thanks thankful welcome please good great morning night today tomorrow yesterday meeting message keyboard application apple android download upload update computer music video file folder settings search service support example information internet network online offline language English Japanese happy birthday coffee beautiful because before after about address business button cancel change check clear close complete continue create current date delete document email enjoy every favorite find first friend from game home important input install last later learn left letter library local look love make many more most move name need next nice number open other people phone photo play playlist point press problem program project question quick read really receive right same save school select send server share should small software sound special start stop store student system table take test text their there these they thing think time together touch type under use value version view want week what when where which while white window with word work world write would year your yourself".split(separator: " ").map(String.init)
+
+    private static let commonMisspellings = [
+        "adn": "and", "adress": "address", "becuase": "because", "beleive": "believe",
+        "definately": "definitely", "enviroment": "environment", "freind": "friend",
+        "goverment": "government", "grammer": "grammar", "helo": "hello",
+        "langauge": "language", "neccessary": "necessary", "occured": "occurred",
+        "recieve": "receive", "seperate": "separate", "teh": "the",
+        "thier": "their", "tommorow": "tomorrow", "writting": "writing"
+    ]
+    private static let vocabulary = AiKanaLatinCandidates.allSpellings + common
+    private static let knownWords = Set(vocabulary.map { $0.lowercased() })
 
     static func isLetter(_ text: String) -> Bool {
         text.unicodeScalars.count == 1 && text.unicodeScalars.allSatisfy {
@@ -30,8 +46,7 @@ final class AiKanaWordPrediction {
     static func suggestions(reading: String, system: [String], learned: [String: [String: Int]]) -> [String] {
         guard isWord(reading), reading.count >= 2 else { return [reading] }
         let prefix = reading.lowercased()
-        let seeded = AiKanaLatinCandidates.allSpellings + common
-        let matches = seeded.filter { $0.lowercased().hasPrefix(prefix) && $0.count > reading.count }
+        let matches = vocabulary.filter { $0.lowercased().hasPrefix(prefix) && $0.count > reading.count }
             .sorted { a, b in a.count == b.count ? a < b : a.count < b.count }
         var personal: [String: Int] = [:]
         for (key, words) in learned where key.lowercased().hasPrefix(prefix) {
@@ -53,7 +68,30 @@ final class AiKanaWordPrediction {
         }
         return result
     }
-    func cached(_ reading: String) -> [String] { cache[reading.lowercased()] ?? [] }
+    static func spellingSuggestions(reading: String, system: [String]) -> [String] {
+        guard isWord(reading), reading.count >= 3, reading.count <= 32 else { return [] }
+        let key = reading.lowercased()
+        guard !knownWords.contains(key) else { return [] }
+        let knownCorrection = commonMisspellings[key].map { [$0] } ?? []
+        var seen: Set<String> = [key]
+        var result: [String] = []
+        for word in knownCorrection + system {
+            let lower = word.lowercased()
+            // Completions have their own lane. Only offer single-word corrections.
+            guard isWord(word), !lower.hasPrefix(key), seen.insert(lower).inserted else { continue }
+            result.append(casing(word, like: reading))
+            if result.count == 8 { break }
+        }
+        return result
+    }
+
+    func cached(_ reading: String) -> [String] {
+        cache[reading.lowercased()]?.completions ?? []
+    }
+
+    func corrections(for reading: String) -> [String] {
+        Self.spellingSuggestions(reading: reading, system: cache[reading.lowercased()]?.corrections ?? [])
+    }
     func cancel() {
         precondition(Thread.isMainThread)
         lock.lock(); generation &+= 1; lock.unlock()
@@ -73,14 +111,23 @@ final class AiKanaWordPrediction {
         lock.lock(); let token = generation; lock.unlock()
         queue.asyncAfter(deadline: .now() + 0.04) { [weak self] in
             guard let self, self.isCurrent(token) else { return }
-            let values: [String] = autoreleasepool {
+            let values = autoreleasepool {
                 if self.checker == nil { self.checker = UITextChecker() }
                 let languages = UITextChecker.availableLanguages
                 let language = languages.contains("en_US") ? "en_US" : languages.first { $0.hasPrefix("en") }
-                guard let language else { return [] }
-                return Array((self.checker?.completions(
-                    forPartialWordRange: NSRange(location: 0, length: (key as NSString).length),
+                guard let checker = self.checker, let language else { return Results() }
+                let range = NSRange(location: 0, length: (key as NSString).length)
+                let completions = Array((checker.completions(forPartialWordRange: range,
                     in: key, language: language) ?? []).prefix(64))
+                guard (3...32).contains(key.count), !Self.knownWords.contains(key) else {
+                    return Results(completions: completions)
+                }
+                let misspelling = checker.rangeOfMisspelledWord(in: key, range: range,
+                    startingAt: 0, wrap: false, language: language)
+                let corrections = misspelling == range
+                    ? Array((checker.guesses(forWordRange: range, in: key, language: language) ?? []).prefix(24))
+                    : []
+                return Results(completions: completions, corrections: corrections)
             }
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.isCurrent(token) else { return }
