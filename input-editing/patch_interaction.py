@@ -26,6 +26,9 @@ def apply(root: Path):
                 case japanese, english, symbols
       }''', '''      private typealias Mode = AiKanaKeyboardInteraction.InputMode
       private var lastMarkedText: String?
+      private var symbolSecondPage = false
+      private var choosingBracketPair = false
+      private var modifierResetAfterRawCommit = false
       #if AIKANA_UI_TESTS
       var testingDocumentProxy: UITextDocumentProxy?
       #endif
@@ -57,12 +60,18 @@ def apply(root: Path):
               addRow(Array("1234567890").map(String.init))
               addRow(Array(englishUppercase ? "QWERTYUIOP" : "qwertyuiop").map(String.init))
               addRow(Array(englishUppercase ? "ASDFGHJKL" : "asdfghjkl").map(String.init))
-              addRow(Array(englishUppercase ? "ZXCVBNM" : "zxcvbnm").map(String.init))
+              addRow(Array(englishUppercase ? "ZXCVBNM" : "zxcvbnm").map(String.init) + [",", "．"])
               addRow(["あA1", "⇧", "空白", "⌫", "改行"])
           case .symbols:
-              addRow(Array("1234567890").map(String.init))
-              addRow(["@", "#", "¥", "&", "-", "+", "(", ")"])
-              addRow(["*", "\"", ":", ";", "!", "?", "⌫"])
+              if symbolSecondPage {
+                  addRow(["[", "]", "{", "}", "#", "%", "^", "*", "+", "="])
+                  addRow(["_", "\\", ";", "|", "<", ">", "\"", "'", "$", "€"])
+                  addRow(["記号1", ".", ",", "?", "!", "・", "⌫"])
+              } else {
+                  addRow(["［", "］", "｛", "｝", "〈", "〉", "【", "】", "〜", "・"])
+                  addRow(["-", "/", ":", "@", "(", ")", "「", "」", "¥", "&"])
+                  addRow(["#+=", "。", "、", "?", "!", "…", "⌫"])
+              }
               addRow(["あA1", "←", "空白", "→", "改行"])
           }
           updateInputActionKeyLabels()
@@ -74,7 +83,7 @@ def apply(root: Path):
           button.titleLabel?.minimumScaleFactor = 0.7
           if key == "あA1" {
               button.accessibilityIdentifier = "inputMode"
-              button.accessibilityLabel = "かな・英字・数字を切り替え"
+              button.accessibilityLabel = "かな・英字・記号を切り替え"
               button.titleLabel?.font = .systemFont(ofSize: 17)
           }
           if ["空白", "space", "無変換"].contains(key) {''', 'button identities')
@@ -93,6 +102,7 @@ def apply(root: Path):
                     case .nextMode:
                         commitComposition()
                         mode = mode.next
+                        symbolSecondPage = false
                         showKeyboard()
                     }
                     return
@@ -100,12 +110,15 @@ def apply(root: Path):
                 guard let key = sender.currentTitle else { return }''', 'stable action dispatch')
     text = method(text, '      private func commitRawComposition() {',
                   '      private var candidateIndex =', '''      private func commitRawComposition() {
+          if !composingText.isEmpty { modifierResetAfterRawCommit = true }
           finishComposition(with: composingText, learn: false)
       }
 
       private func finishComposition(with value: String, learn: Bool) {
           if learn && !AiKanaInputBehavior.isLiteralOnly(composingText) { rememberConversion(value) }
           // Clear local state BEFORE calls into the host (which may call back).
+          let keepCaretInsidePair = choosingBracketPair
+          choosingBracketPair = false
           composingText = ""
           insertedPairPending = false
           candidateIndex = 0
@@ -116,6 +129,7 @@ def apply(root: Path):
           utilityCandidates = []
           updateInputActionKeyLabels()
           commitMarkedComposition(value)
+          if keepCaretInsidePair { editingProxy.adjustTextPosition(byCharacterOffset: -1) }
           refreshCandidates()
           updateModifierKeyAppearance()
       }''')
@@ -134,7 +148,8 @@ def apply(root: Path):
           let length = (composingText as NSString).length
           lastMarkedText = composingText
           hasActiveMarkedText = true
-          editingProxy.setMarkedText(composingText, selectedRange: NSRange(location: length, length: 0))
+          let cursor = choosingBracketPair ? length - 1 : length
+          editingProxy.setMarkedText(composingText, selectedRange: NSRange(location: cursor, length: 0))
       }
 
       private func commitMarkedComposition(_ value: String) {
@@ -147,6 +162,11 @@ def apply(root: Path):
       }''')
     text = method(text, '      private func commitCandidateText(_ selected:',
                   '      private func rememberConversion(', '''      private func commitCandidateText(_ selected: String) {
+          if choosingBracketPair {
+              guard AiKanaInputBehavior.bracketCandidates(for: composingText).contains(selected) else { return }
+              finishComposition(with: selected, learn: false)
+              return
+          }
           if utilityCandidates.contains(selected) {
               editingProxy.insertText(selected)
               utilityCandidates = []
@@ -207,6 +227,67 @@ def apply(root: Path):
           updateModifierKeyAppearance()''', '''          super.textDidChange(textInput)
           updateInputActionKeyLabels()
           updateModifierKeyAppearance()''', 'host callback updates labels')
+    text = once(text, '''          (composingText.last ?? editingProxy.documentContextBeforeInput?.last).map(String.init)''',
+                '''          guard !modifierResetAfterRawCommit else { return nil }
+          return (composingText.last ?? editingProxy.documentContextBeforeInput?.last).map(String.init)''',
+                'raw commit resets kana modifier')
+    text = once(text, '''      private func appendKana(_ value: String) {
+          insertedPairPending = false''', '''      private func appendKana(_ value: String) {
+          if choosingBracketPair { finishComposition(with: composingText, learn: false) }
+          modifierResetAfterRawCommit = false
+          insertedPairPending = false''', 'continue typing inside a chosen pair')
+    text = once(text, '''      private func insertModifierSymbol(_ symbol: String) {
+          guard !symbol.isEmpty else { return }
+          if let pair =''', '''      private func beginBracketPair(_ pair: String) {
+          commitComposition()
+          utilityCandidates = []
+          candidateShelf.setUtilityGrid(false)
+          composingText = pair
+          choosingBracketPair = true
+          candidateIndex = 0
+          updateMarkedComposition()
+          refreshCandidates()
+          updateModifierKeyAppearance()
+      }
+
+      private func insertModifierSymbol(_ symbol: String) {
+          guard !symbol.isEmpty else { return }
+          if symbol == "()" {
+              beginBracketPair(symbol)
+              return
+          }
+          if let pair =''', 'half-width parentheses from the @ flick')
+    text = once(text, '''              else if key == "、。" { insertPunctuation(options[index]) }
+              else { appendKana(options[index]) }''', '''              else if key == "、。" { insertPunctuation(options[index]) }
+              else if key == "や" && options[index] == "（" { beginBracketPair("（）") }
+              else { appendKana(options[index]) }''', 'full-width parentheses from the や flick')
+    text = once(text, '''      private func deleteOneCharacter(refreshLayout: Bool = true) {
+          if !composingText.isEmpty {
+              composingText.removeLast()''', '''      private func deleteOneCharacter(refreshLayout: Bool = true) {
+          if !composingText.isEmpty {
+              if choosingBracketPair {
+                  choosingBracketPair = false
+                  composingText = ""
+              } else {
+                  composingText.removeLast()
+              }''', 'delete a pending bracket pair as a unit')
+    text = once(text, '''          if !utilityCandidates.isEmpty {
+              candidateShelf.setRelatedContext(reading: "", paraphrases: [])''', '''          if choosingBracketPair {
+              let options = AiKanaInputBehavior.bracketCandidates(for: composingText)
+              candidateShelf.setRelatedContext(reading: "", paraphrases: [])
+              candidateShelf.update(normal: options, synonyms: [], selected: options.first)
+              return
+          }
+          if !utilityCandidates.isEmpty {
+              candidateShelf.setRelatedContext(reading: "", paraphrases: [])''', 'show offline bracket candidates')
+    text = once(text, '''                              mode = .symbols
+                              showKeyboard()''', '''                              mode = .symbols
+                              symbolSecondPage = false
+                              showKeyboard()
+
+                          case "#+=", "記号1":
+                              symbolSecondPage.toggle()
+                              showKeyboard()''', 'switch between symbol pages')
     assert 'cursorBar' not in text
     assert 'lower.heightAnchor' not in text
     assert 'setMarkedText(value' not in text

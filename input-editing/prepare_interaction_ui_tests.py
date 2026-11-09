@@ -179,6 +179,58 @@ final class InteractionUITests: XCTestCase {
         XCTAssertEqual(h.buttons.filter { $0.accessibilityIdentifier == "inputMode" }.count, 1)
     }
 
+    func testSymbolPagesAndEnglishPunctuation() {
+        let h = Harness()
+        h.tap(h.control("inputMode"))
+        h.tap(h.key("a")); h.tap(h.key(",")); h.tap(h.key("．"))
+        XCTAssertEqual(h.proxy.textView.text, "a,．")
+        h.tap(h.control("inputMode"))
+        XCTAssertFalse(h.buttons.contains { $0.currentTitle == "1" })
+        h.tap(h.key("#+="))
+        XCTAssertEqual(h.key("€").currentTitle, "€")
+        XCTAssertFalse(h.buttons.contains { $0.currentTitle == "1" })
+        h.tap(h.key("記号1"))
+        XCTAssertEqual(h.key("¥").currentTitle, "¥")
+    }
+
+    func testBracketCandidatesReplacePairAndKeepInnerCaret() {
+        for halfWidth in [false, true] {
+            let h = Harness()
+            let key = halfWidth ? h.control("kanaModifier") : h.key("や")
+            h.flick(key, CGPoint(x: halfWidth ? 40 : -40, y: 0))
+            XCTAssertEqual(h.proxy.textView.text, halfWidth ? "()" : "（）")
+            XCTAssertEqual(h.proxy.textView.selectedRange.location, 1)
+
+            func findCandidate(in view: UIView) -> UIButton? {
+                if let button = view as? UIButton, button.currentTitle == "【】" { return button }
+                return view.subviews.lazy.compactMap { findCandidate(in: $0) }.first
+            }
+            guard let candidate = findCandidate(in: h.controller.view) else {
+                return XCTFail("Bracket candidate is missing")
+            }
+            h.tap(candidate)
+            XCTAssertEqual(h.proxy.textView.text, "【】")
+            XCTAssertEqual(h.proxy.textView.selectedRange.location, 1)
+            XCTAssertNil(h.proxy.textView.markedTextRange)
+            h.flick(h.key("あ")); h.tap(h.control("inputSpace"))
+            XCTAssertEqual(h.proxy.textView.text, "【あ】")
+        }
+    }
+
+    func testRawCommitResetsKanaModifierUntilNextInput() {
+        for kana in ["あ", "か", "は"] {
+            let h = Harness()
+            let modifier = h.control("kanaModifier")
+            h.flick(h.key(kana))
+            XCTAssertNotEqual(modifier.currentTitle, "@")
+            h.tap(h.control("inputSpace"))
+            XCTAssertEqual(modifier.currentTitle, "@")
+            XCTAssertEqual(h.proxy.textView.text, kana)
+            h.flick(h.key(kana))
+            XCTAssertNotEqual(modifier.currentTitle, "@")
+        }
+    }
+
     func testPairedQuotesKeepInnerCaretAndCommitWithoutNewline() {
         let h = Harness()
         h.flick(h.control("kanaModifier"), CGPoint(x: 0, y: -40))

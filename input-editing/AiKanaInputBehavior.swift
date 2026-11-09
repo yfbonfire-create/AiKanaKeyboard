@@ -33,6 +33,14 @@ enum AiKanaInputBehavior {
         return nil
     }
 
+    static func bracketCandidates(for pair: String) -> [String] {
+        guard pair == "()" || pair == "（）" else { return [] }
+        let other = pair == "()" ? "（）" : "()"
+        return [pair, other, "「」", "『』", "【】", "〔〕", "［］", "[]",
+                "｛｝", "{}", "〈〉", "《》", "＜＞", "<>", "〖〗", "〘〙", "〚〛",
+                "“”", "‘’", "\"\"", "''"]
+    }
+
     /// Punctuation and other stand-alone symbols must not be sent to conversion
     /// or synonym lookup. They still require explicit confirmation.
     static func isLiteralOnly(_ text: String) -> Bool {
