@@ -49,6 +49,17 @@ jobs:
         run: |
           set -euo pipefail
           .build-tools/bin/python native-app/build_related_dictionaries.py RelatedDictionaries --cache "$RUNNER_TEMP/aikana-dictionary-inputs" | tee native-related-dictionaries.log
+      - name: Checkout pinned Mozc and prepare integration
+        run: |
+          git init mozc-native
+          git -C mozc-native remote add origin https://github.com/google/mozc.git
+          git -C mozc-native fetch --depth 1 origin "$MOZC_REVISION"
+          git -C mozc-native checkout --detach FETCH_HEAD
+          python3 native-app/prepare_upstream.py mozc-native
+      - name: Index Mozc Latin spellings
+        run: |
+          set -euo pipefail
+          python3 native-app/build_latin_dictionary.py mozc-native/src/data/dictionary_oss RelatedDictionaries/MozcLatin.sqlite | tee native-mozc-latin.log
       - name: Validate candidate display, English completion and UIKit regressions
         run: |
           set -euo pipefail
@@ -96,13 +107,6 @@ jobs:
           echo QUEUED_HOST_RAW_COMMIT_TESTS_PASS | tee -a "$GITHUB_WORKSPACE/native-ui-tests.log"
           echo UNATTACHED_HOST_COLD_START_TESTS_PASS | tee -a "$GITHUB_WORKSPACE/native-ui-tests.log"
           echo CANDIDATE_DISPLAY_AND_ENGLISH_PREDICTION_PASS | tee -a "$GITHUB_WORKSPACE/native-ui-tests.log"
-      - name: Checkout pinned Mozc and prepare integration
-        run: |
-          git init mozc-native
-          git -C mozc-native remote add origin https://github.com/google/mozc.git
-          git -C mozc-native fetch --depth 1 origin "$MOZC_REVISION"
-          git -C mozc-native checkout --detach FETCH_HEAD
-          python3 native-app/prepare_upstream.py mozc-native
       - name: Build real dictionary and executable conversion test
         run: |
           set -euo pipefail
@@ -203,13 +207,14 @@ jobs:
           for folder, identifier in [(app, 'jp.aikana.keyboard.v2'), (ext, 'jp.aikana.keyboard.v2.extension')]:
               info = plistlib.loads((folder/'Info.plist').read_bytes())
               assert info['CFBundleIdentifier'] == identifier
-              assert info['CFBundleShortVersionString'] == '2.13.4'
-              assert info['CFBundleVersion'] == '26'
+              assert info['CFBundleShortVersionString'] == '2.13.5'
+              assert info['CFBundleVersion'] == '27'
           info = plistlib.loads((ext/'Info.plist').read_bytes())
           assert info['NSExtension']['NSExtensionAttributes']['RequestsOpenAccess'] is True
           info = json.loads((ext/'build-info.json').read_text())
           assert hashlib.sha256((ext/'mozc.data').read_bytes()).hexdigest() == info['dictionary_sha256']
           assert (ext/'mozc.data').stat().st_size > 1_000_000
+          assert (ext/'MozcLatin.sqlite').stat().st_size > 0
           log = Path('native-conversion-test.log').read_text()
           assert 'REAL_MOZC_CONVERSION_PASS' in log and 'REAL_MOZC_PREFIX_PREDICTION_PASS' in log
           inputs = Path('native-input-tests.log').read_text()
@@ -227,13 +232,13 @@ jobs:
           PY
           mkdir -p dist/Payload
           cp -R "$APP" dist/Payload/
-          (cd dist && zip -qry AiKanaKeyboard-2.13.4-native-Mozc-unsigned.ipa Payload)
-          unzip -t dist/AiKanaKeyboard-2.13.4-native-Mozc-unsigned.ipa
+          (cd dist && zip -qry AiKanaKeyboard-2.13.5-native-Mozc-unsigned.ipa Payload)
+          unzip -t dist/AiKanaKeyboard-2.13.5-native-Mozc-unsigned.ipa
           shasum -a 256 dist/*.ipa > dist/SHA256SUMS.txt
       - name: Upload native IPA
         uses: actions/upload-artifact@v4
         with:
-          name: AiKanaKeyboard-2.13.4-native-Mozc-unsigned-IPA
+          name: AiKanaKeyboard-2.13.5-native-Mozc-unsigned-IPA
           path: |
             dist/*.ipa
             dist/SHA256SUMS.txt

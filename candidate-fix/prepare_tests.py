@@ -81,6 +81,31 @@ final class CandidateFixUITests: XCTestCase {
         XCTAssertEqual(h.proxy.textView.text, "Android")
         XCTAssertEqual(h.buttons.count, 20)
     }
+    func testPaymentBrandSpellingsCanBeSelectedFromKana() {
+        let quic = Harness()
+        quic.flick(quic.key("か"), CGPoint(x: 0, y: -40))
+        quic.flick(quic.key("あ"), CGPoint(x: -40, y: 0))
+        quic.flick(quic.key("た"), CGPoint(x: 0, y: -40))
+        quic.flick(quic.control("kanaModifier"))
+        quic.flick(quic.key("か"), CGPoint(x: 0, y: -40))
+        quic.flick(quic.key("は"), CGPoint(x: 40, y: 0))
+        quic.flick(quic.control("kanaModifier"), CGPoint(x: 40, y: 0))
+        quic.flick(quic.key("あ"), CGPoint(x: -40, y: 0))
+        XCTAssertEqual(quic.proxy.textView.text, "くいっくぺい")
+        choose(quic, "QUICPay")
+        XCTAssertEqual(quic.proxy.textView.text, "QUICPay")
+
+        let pay = Harness()
+        for _ in 0..<2 {
+            pay.flick(pay.key("は"), CGPoint(x: 40, y: 0))
+            pay.flick(pay.control("kanaModifier"), CGPoint(x: 40, y: 0))
+            pay.flick(pay.key("あ"), CGPoint(x: -40, y: 0))
+        }
+        XCTAssertEqual(pay.proxy.textView.text, "ぺいぺい")
+        choose(pay, "PayPay")
+        XCTAssertEqual(pay.proxy.textView.text, "PayPay")
+    }
+
     func testCollapseShowsOnlyReopenAndKeepsComposition() {
         let h = Harness()
         kana(h)

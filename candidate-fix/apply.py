@@ -27,7 +27,7 @@ def apply(root: Path):
              '          super.textDidChange(textInput)\n          guard isViewLoaded else { return }',
              'ignore callbacks before keyboard load')
     s = once(s, 'let base = normalCandidates(for: composingText)',
-             'let base = AiKanaLatinCandidates.augment(reading: composingText, local: normalCandidates(for: composingText))',
+             'let base = AiKanaLatinCandidates.augment(reading: composingText,\n              local: normalCandidates(for: composingText),\n              additional: mode == .japanese ? AiKanaRelatedDictionary.latinSpellings(for: composingText) : [])',
              'offline Latin candidates in normal lane')
     s = once(s, '''      private func finishComposition(with value: String, learn: Bool) {
           if learn''', '''      private func finishComposition(with value: String, learn: Bool) {

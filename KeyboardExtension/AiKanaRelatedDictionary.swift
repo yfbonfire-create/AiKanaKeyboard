@@ -62,6 +62,10 @@ enum AiKanaRelatedDictionary {
     private static let rewriteIndex = Index(resource: "SimplePPDB", query: """
         SELECT replacement FROM rewrites WHERE source=?1 ORDER BY score DESC, replacement LIMIT ?2
         """)
+    private static let latin = Index(resource: "MozcLatin", query: """
+        SELECT word FROM spellings WHERE reading=?1 ORDER BY cost, length(word), word LIMIT ?2
+        """)
+
     private static let nameQuery = """
         SELECT word FROM names WHERE reading=?1 ORDER BY priority DESC, length(word), word LIMIT ?2
         """
@@ -103,6 +107,11 @@ enum AiKanaRelatedDictionary {
 
     static func paraphrases(sources: [String], excluding: Set<String>, limit: Int) -> [String] {
         related(rewriteIndex, sources: sources, excluding: excluding, limit: limit)
+    }
+
+    static func latinSpellings(for input: String) -> [String] {
+        guard let key = kanaReading(input), key.count >= 2 else { return [] }
+        return latin?.lookup(key, limit: 16) ?? []
     }
 
     static func properNames(for input: String) -> [String] {
