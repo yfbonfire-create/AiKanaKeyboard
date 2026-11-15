@@ -130,7 +130,7 @@ final class CandidateFixUITests: XCTestCase {
         let reopen = button(h, "keyboardReopen")!
         XCTAssertTrue(close.superview === expand.superview)
         XCTAssertFalse(expand.isEnabled)
-        XCTAssertNil(button(h, "googleCandidateLookup"))
+        XCTAssertNil(button(h, "networkCandidateAdd"))
         kana(h)
         XCTAssertTrue(expand.isEnabled)
         h.tap(expand)
@@ -145,8 +145,12 @@ final class CandidateFixUITests: XCTestCase {
         }
         let expanded = grid(in: h.controller.view)!
         XCTAssertFalse(expanded.isHidden)
+        let add = button(h, "networkCandidateAdd")
+        XCTAssertEqual(add?.currentTitle, "候補追加")
+        XCTAssertTrue((add?.superview as? UIStackView)?.arrangedSubviews.last === add)
         h.tap(reopen)
         XCTAssertTrue(expanded.isHidden)
+        XCTAssertNil(button(h, "networkCandidateAdd"))
         XCTAssertEqual(h.proxy.textView.text, "かな")
         h.tap(expand)
         guard let candidate = buttons(expanded).first(where: { $0.currentTitle == "仮名" }) else {

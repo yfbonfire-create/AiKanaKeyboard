@@ -207,8 +207,8 @@ jobs:
           for folder, identifier in [(app, 'jp.aikana.keyboard.v2'), (ext, 'jp.aikana.keyboard.v2.extension')]:
               info = plistlib.loads((folder/'Info.plist').read_bytes())
               assert info['CFBundleIdentifier'] == identifier
-              assert info['CFBundleShortVersionString'] == '2.13.5'
-              assert info['CFBundleVersion'] == '27'
+              assert info['CFBundleShortVersionString'] == '2.13.6'
+              assert info['CFBundleVersion'] == '28'
           info = plistlib.loads((ext/'Info.plist').read_bytes())
           assert info['NSExtension']['NSExtensionAttributes']['RequestsOpenAccess'] is True
           info = json.loads((ext/'build-info.json').read_text())
@@ -227,18 +227,18 @@ jobs:
           assert 'LATIN_SPELLINGS_PASS' in latin
           source = Path('native-sources/KeyboardViewController.swift').read_text()
           assert 'editingProxy.documentIdentifier' not in source and 'perform(getter)' not in source
-          assert not any(token in source for token in ('googleCandidateLookup', 'AiKanaGoogleCandidates', 'googleClient'))
+          assert 'candidateShelf.isExpanded' in source and 'requestNetworkCandidates()' in source
           print('NATIVE_MOZC_OFFLINE_CANDIDATES_ENGLISH_PREDICTION_AND_RAW_COMMIT_VERIFIED')
           PY
           mkdir -p dist/Payload
           cp -R "$APP" dist/Payload/
-          (cd dist && zip -qry AiKanaKeyboard-2.13.5-native-Mozc-unsigned.ipa Payload)
-          unzip -t dist/AiKanaKeyboard-2.13.5-native-Mozc-unsigned.ipa
+          (cd dist && zip -qry AiKanaKeyboard-2.13.6-native-Mozc-unsigned.ipa Payload)
+          unzip -t dist/AiKanaKeyboard-2.13.6-native-Mozc-unsigned.ipa
           shasum -a 256 dist/*.ipa > dist/SHA256SUMS.txt
       - name: Upload native IPA
         uses: actions/upload-artifact@v4
         with:
-          name: AiKanaKeyboard-2.13.5-native-Mozc-unsigned-IPA
+          name: AiKanaKeyboard-2.13.6-native-Mozc-unsigned-IPA
           path: |
             dist/*.ipa
             dist/SHA256SUMS.txt

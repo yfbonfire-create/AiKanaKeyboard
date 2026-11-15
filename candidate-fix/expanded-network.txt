@@ -1,0 +1,65 @@
+      private lazy var networkClient = AiKanaGoogleClient()
+      private var networkToken: UUID?
+      private var networkReading = ""
+      private var networkWords: [String] = []
+      private var networkConsentPending = false
+
+      private func clearNetworkCandidates() {
+          if networkToken != nil { networkClient.cancel() }
+          networkToken = nil
+          networkReading = ""
+          networkWords = []
+          networkConsentPending = false
+          candidateShelf.updateNetwork(words: [], title: "候補追加", message: "", enabled: true)
+      }
+
+      private func requestNetworkCandidates() {
+          let reading = composingText
+          guard candidateShelf.isExpanded, networkToken == nil else { return }
+          guard mode == .japanese, !choosingBracketPair, editingProxy.isSecureTextEntry != true,
+                AiKanaGoogleCandidates.isEligible(reading) else {
+              candidateShelf.updateNetwork(words: [], title: "候補追加",
+                  message: "ひらがなを含む未確定の日本語で使えます。", enabled: true, reveal: true)
+              return
+          }
+          guard hasFullAccess else {
+              candidateShelf.updateNetwork(words: [], title: "候補追加",
+                  message: "iPhoneの設定でAiKanaにフルアクセスを許可してください。", enabled: true, reveal: true)
+              return
+          }
+          let consent = UserDefaults.standard
+          if !consent.bool(forKey: AiKanaGoogleCandidates.consentKey) && !networkConsentPending {
+              networkReading = reading
+              networkConsentPending = true
+              candidateShelf.updateNetwork(words: [], title: "同意して候補追加",
+                  message: "候補を取得するため、現在の未確定の読みをGoogleへ送信します。",
+                  enabled: true, reveal: true)
+              return
+          }
+          if networkConsentPending {
+              consent.set(true, forKey: AiKanaGoogleCandidates.consentKey)
+              networkConsentPending = false
+          }
+          let token = UUID()
+          networkToken = token
+          networkReading = reading
+          candidateShelf.updateNetwork(words: networkWords, title: "取得中…", message: "", enabled: false, reveal: true)
+          networkClient.fetch(reading) { [weak self] result in
+              guard let self, self.networkToken == token, self.candidateShelf.isExpanded,
+                    self.composingText == reading else { return }
+              self.networkToken = nil
+              let message: String
+              switch result {
+              case .success(let words):
+                  if self.cachedReading != reading { _ = self.candidates() }
+                  let local = self.cachedNormal
+                  self.networkWords = AiKanaGoogleCandidates.additions(words, excluding: local)
+                  let count = self.networkWords.count
+                  message = count == 0 ? "新しい候補はありません。" : "ネット候補を\(count)件追加しました。"
+              case .failure(let error):
+                  message = error.localizedDescription
+              }
+              self.candidateShelf.updateNetwork(words: self.networkWords, title: "候補追加",
+                  message: message, enabled: true, reveal: true)
+          }
+      }

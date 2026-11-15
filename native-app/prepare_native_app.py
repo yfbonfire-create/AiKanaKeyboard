@@ -43,12 +43,12 @@ runpy.run_path(str(root / 'input-editing/patch_interaction.py'))['apply'](root)
 runpy.run_path(str(root / 'candidate-fix/apply.py'))['apply'](root)
 
 app = root / 'App/AiKanaApp.swift'
-text = re.sub(r'AiKanaKeyboard 2\.[0-9]+', 'AiKanaKeyboard 2.13.5', app.read_text())
+text = re.sub(r'AiKanaKeyboard 2\.[0-9]+', 'AiKanaKeyboard 2.13.6', app.read_text())
 app.write_text(text)
 
 project = yaml.safe_load((root / 'project.yml').read_text())
-project['settings']['base']['MARKETING_VERSION'] = '2.13.5'
-project['settings']['base']['CURRENT_PROJECT_VERSION'] = '27'
+project['settings']['base']['MARKETING_VERSION'] = '2.13.6'
+project['settings']['base']['CURRENT_PROJECT_VERSION'] = '28'
 project['targets']['AiKanaKeyboard']['settings']['base']['PRODUCT_BUNDLE_IDENTIFIER'] = 'jp.aikana.keyboard.v2'
 ext = project['targets']['AiKanaExtension']
 settings = ext['settings']['base']
@@ -84,4 +84,4 @@ assert 'AiKanaKeyboardInteraction.action(identifier: sender.accessibilityIdentif
 assert 'AiKanaLatinCandidates.augment' in source
 assert 'editingProxy.documentIdentifier' not in source, 'Do not force-bridge unavailable host identity'
 assert 'guard isViewLoaded else { return }' in source
-print('Native 2.13.5/27: offline conversion, compact candidate row and expanded candidate grid')
+print('Native 2.13.6/28: offline conversion, compact candidate row and expanded candidate grid')

@@ -74,6 +74,32 @@ def apply(root: Path):
               : mode == .japanese
                   ? AiKanaRelatedDictionary.corrections(for: composingText, excluding: Set(normal)) : []''',
              'English spelling suggestions use the existing optional correction lane')
+    members = (source/'expanded-network.txt').read_text()
+    s = once(s, '      private var candidateIndex = 0', members + '\n      private var candidateIndex = 0',
+             'expanded network lookup')
+    s = once(s, '          candidateShelf.onSelect =', """          candidateShelf.onRequestNetwork = { [weak self] in self?.requestNetworkCandidates() }
+          candidateShelf.onCloseExpanded = { [weak self] in self?.clearNetworkCandidates() }
+          candidateShelf.onSelect =""", 'expanded UI callbacks')
+    s = once(s, '          englishPredictor.cancel()\n          insertedPairPending',
+             '          clearNetworkCandidates()\n          englishPredictor.cancel()\n          insertedPairPending', 'cancel when hidden')
+    s = once(s, '          englishPredictor.cancel()\n          if learn',
+             '          clearNetworkCandidates()\n          englishPredictor.cancel()\n          if learn', 'cancel on commit')
+    s = once(s, '          updateInputActionKeyLabels()\n          if choosingBracketPair',
+             '          updateInputActionKeyLabels()\n          if networkReading != composingText { clearNetworkCandidates() }\n          if choosingBracketPair', 'clear stale results')
+    s = once(s, '          guard !composingText.isEmpty, candidates().contains(selected) else { return }',
+             """          if candidateShelf.isExpanded, networkReading == composingText, networkWords.contains(selected) {
+              finishComposition(with: selected, learn: false)
+              return
+          }
+          guard !composingText.isEmpty, candidates().contains(selected) else { return }""", 'select a remote candidate')
+    s = once(s, '          guard isViewLoaded else { return }\n          updateInputActionKeyLabels()',
+             '          guard isViewLoaded else { return }\n          if !networkReading.isEmpty { clearNetworkCandidates() }\n          updateInputActionKeyLabels()', 'invalidate on host edit')
+    s = once(s, '      private func deleteOneCharacter(', """      override func selectionDidChange(_ textInput: UITextInput?) {
+          super.selectionDidChange(textInput)
+          if !networkReading.isEmpty { clearNetworkCandidates() }
+      }
+
+      private func deleteOneCharacter(""", 'invalidate on host selection change')
     path.write_text(s)
     print('OFFLINE_ENGLISH_AND_LATIN_CANDIDATES_PASS')
 

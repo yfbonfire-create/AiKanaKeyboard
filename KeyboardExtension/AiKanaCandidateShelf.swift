@@ -3,6 +3,13 @@ import UIKit
 /// Conversion candidates with optional related-word rows and a compact reopen bar.
 final class AiKanaCandidateShelf: UIView {
     var onSelect: ((String) -> Void)?
+    var onRequestNetwork: (() -> Void)?
+    var onCloseExpanded: (() -> Void)?
+    var isExpanded: Bool { display == .expanded }
+    private var networkWords: [String] = []
+    private var networkMessage = ""
+    private var networkEnabled = true
+    private var networkTitle = "候補追加"
     var onHeightChange: (() -> Void)?
     var hidesKeys: Bool { display != .compact }
     var preferredHeight: CGFloat {
@@ -172,7 +179,12 @@ final class AiKanaCandidateShelf: UIView {
 
     private func setDisplay(_ next: Display) {
         guard display != next else { return }
+        let leavingExpanded = isExpanded
         display = next
+        if leavingExpanded {
+            expandedStack.arrangedSubviews.forEach { $0.removeFromSuperview() }
+            onCloseExpanded?()
+        }
         activeGroup = nil
         if showsGrid {
             renderExpanded()
@@ -272,12 +284,28 @@ final class AiKanaCandidateShelf: UIView {
         return button
     }
 
+    func updateNetwork(words: [String], title: String, message: String, enabled: Bool, reveal: Bool = false) {
+        networkWords = words
+        networkTitle = title
+        networkMessage = message
+        networkEnabled = enabled
+        guard isExpanded else { return }
+        renderExpanded()
+        if reveal {
+            layoutIfNeeded()
+            let bottom = max(0, expandedScroll.contentSize.height - expandedScroll.bounds.height)
+            expandedScroll.setContentOffset(CGPoint(x: 0, y: bottom), animated: false)
+        }
+    }
+
     private func renderExpanded() {
         expandedStack.arrangedSubviews.forEach {
             expandedStack.removeArrangedSubview($0)
             $0.removeFromSuperview()
         }
-        let values = fullNormal
+        let extra = isExpanded ? AiKanaGoogleCandidates.additions(networkWords, excluding: fullNormal) : []
+        let extraSet = Set(extra)
+        let values = fullNormal + extra
         // Short-word readings can show three columns; longer phrases keep two
         // wide columns so users can still recognize what they are selecting.
         let shortCount = values.filter { $0.count <= 6 }.count
@@ -288,13 +316,32 @@ final class AiKanaCandidateShelf: UIView {
             row.distribution = .fillEqually
             row.spacing = 3
             for index in offset..<min(offset + columns, values.count) {
-                row.addArrangedSubview(makeChip(values[index]))
+                let chip = makeChip(values[index])
+                if extraSet.contains(values[index]) { chip.setTitleColor(.systemTeal, for: .normal) }
+                row.addArrangedSubview(chip)
             }
             let filled = min(columns, values.count - offset)
             if filled < columns {
                 for _ in filled..<columns { row.addArrangedSubview(UIView()) }
             }
             expandedStack.addArrangedSubview(row)
+        }
+        if isExpanded, onRequestNetwork != nil {
+            if !networkMessage.isEmpty {
+                let message = UILabel()
+                message.numberOfLines = 0
+                message.textColor = .white
+                message.font = .systemFont(ofSize: 12)
+                message.text = networkMessage
+                expandedStack.addArrangedSubview(message)
+            }
+            let button = UIButton(type: .system)
+            styleBadge(button, title: networkTitle, color: .systemTeal)
+            button.accessibilityIdentifier = "networkCandidateAdd"
+            button.heightAnchor.constraint(equalToConstant: 42).isActive = true
+            button.isEnabled = networkEnabled
+            button.addAction(UIAction { [weak self] _ in self?.onRequestNetwork?() }, for: .touchUpInside)
+            expandedStack.addArrangedSubview(button)
         }
     }
 }
