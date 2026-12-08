@@ -106,6 +106,34 @@ final class CandidateFixUITests: XCTestCase {
         XCTAssertEqual(pay.proxy.textView.text, "PayPay")
     }
 
+    func testSelectedWordMovesToFrontAndPersists() {
+        let h = Harness()
+        kana(h)
+        choose(h, "カナ")
+        kana(h)
+        h.tap(h.control("inputCommit"))
+        XCTAssertEqual(h.proxy.textView.text, "カナカナ")
+        let learned = UserDefaults.standard.dictionary(forKey: "AiKana.conversionLearning.v1")
+        let counts = learned?["かな"] as? [String: Int]
+        XCTAssertEqual(counts?["カナ"], 2)
+    }
+
+    func testLearnedChoicesSurviveMissingDictionaryEntry() {
+        let ranked = AiKanaCandidateRanking.rank(reading: "かな",
+            candidates: ["仮名", "かな", "仮名"],
+            learned: ["かな": ["佳奈": 3, "カナ": 5]])
+        XCTAssertEqual(Array(ranked.prefix(2)), ["カナ", "佳奈"])
+        XCTAssertEqual(Set(ranked).count, ranked.count)
+        let english = AiKanaCandidateRanking.rank(reading: "hel",
+            candidates: ["hel", "hello"], learned: ["hel": ["hello": 10]], preserveLiteral: true)
+        XCTAssertEqual(english.first, "hel")
+    }
+
+    func testEnglishAdjacentTranspositionCorrection() {
+        XCTAssertTrue(AiKanaWordPrediction.spellingSuggestions(reading: "keybaord", system: []).contains("keyboard"))
+        XCTAssertTrue(AiKanaWordPrediction.spellingSuggestions(reading: "Keybaord", system: []).contains("Keyboard"))
+    }
+
     func testCollapseShowsOnlyReopenAndKeepsComposition() {
         let h = Harness()
         kana(h)

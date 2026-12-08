@@ -47,6 +47,26 @@ enum AiKanaRelatedDictionary {
         }
     }
 
+    private static let fullWords = Index(resource: "MozcFull", query: """
+        SELECT word FROM words WHERE reading=?1 ORDER BY cost, word LIMIT ?2
+        """)
+    private static let fullPrefix = Index(resource: "MozcFull", query: """
+        SELECT word FROM words WHERE reading>?1 AND reading<?1||char(1114111)
+        GROUP BY word ORDER BY min(cost), min(length(reading)), word LIMIT ?2
+        """)
+
+    static func exactWords(for input: String) -> [String] {
+        guard let key = kanaReading(input) else { return [] }
+        var seen = Set<String>()
+        let words = (fullWords?.lookup(key, limit: 80) ?? []) + (wordReadings?.lookup(key, limit: 40) ?? [])
+        return words.filter { seen.insert($0).inserted }
+    }
+
+    static func predictions(for input: String) -> [String] {
+        guard let key = kanaReading(input), (2...24).contains(key.count) else { return [] }
+        return fullPrefix?.lookup(key, limit: 16) ?? []
+    }
+
     private static let wordnet = Index(resource: "WordNet", query: """
         SELECT target.word FROM aliases AS source
         JOIN members AS target ON source.group_id=target.group_id
@@ -116,8 +136,8 @@ enum AiKanaRelatedDictionary {
 
     static func properNames(for input: String) -> [String] {
         guard let key = kanaReading(input), key.count >= 2 else { return [] }
-        let official = geography?.lookup(key, limit: 20) ?? []
-        let extra = names?.lookup(key, limit: 80) ?? []
+        let official = geography?.lookup(key, limit: 32) ?? []
+        let extra = names?.lookup(key, limit: 120) ?? []
         var seen = Set<String>()
         return (official + extra).filter { seen.insert($0).inserted }
     }
@@ -139,10 +159,11 @@ enum AiKanaRelatedDictionary {
         guard let key = kanaReading(input), (3...12).contains(key.count) else { return [] }
         var seen = excluding
         if let common = frequentMistakes[key] {
-            return common
+            return common.filter { seen.insert($0).inserted }
         }
         // A known reading may be an unusual name. Keep the correction lane quiet in that case.
-        guard (wordReadings?.lookup(key, limit: 1) ?? []).isEmpty,
+        guard (fullWords?.lookup(key, limit: 1) ?? []).isEmpty,
+              (wordReadings?.lookup(key, limit: 1) ?? []).isEmpty,
               (geography?.lookup(key, limit: 1) ?? []).isEmpty,
               (names?.lookup(key, limit: 1) ?? []).isEmpty else { return [] }
         let letters = Array(key)
@@ -153,6 +174,10 @@ enum AiKanaRelatedDictionary {
                 swapped.swapAt(index, index + 1)
                 guesses.append(String(swapped))
             }
+            // A repeated or extra kana is one common flick-input mistake.
+            var deleted = letters
+            deleted.remove(at: index)
+            guesses.append(String(deleted))
             if let group = variants.first(where: { $0.contains(letters[index]) }) {
                 for replacement in group where replacement != letters[index] {
                     var changed = letters
@@ -161,11 +186,21 @@ enum AiKanaRelatedDictionary {
                 }
             }
         }
+        // Missing small kana, long vowels and nasal sounds.
+        for index in 0...letters.count {
+            for kana in ["っ", "ん", "ー", "ゃ", "ゅ", "ょ"] {
+                var inserted = letters
+                inserted.insert(Character(kana), at: index)
+                guesses.append(String(inserted))
+            }
+        }
         var results: [String] = []
         var tried = Set<String>()
         for guess in guesses where tried.insert(guess).inserted {
-            let words = (wordReadings?.lookup(guess, limit: 2) ?? []) +
-                (geography?.lookup(guess, limit: 2) ?? [])
+            let words = (fullWords?.lookup(guess, limit: 2) ?? []) +
+                (wordReadings?.lookup(guess, limit: 2) ?? []) +
+                (latin?.lookup(guess, limit: 2) ?? []) +
+                (geography?.lookup(guess, limit: 1) ?? [])
             for word in words where seen.insert(word).inserted {
                 results.append(word)
                 if results.count == 8 { return results }

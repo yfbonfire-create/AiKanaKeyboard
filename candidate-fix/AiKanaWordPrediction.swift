@@ -46,8 +46,8 @@ final class AiKanaWordPrediction {
     static func suggestions(reading: String, system: [String], learned: [String: [String: Int]]) -> [String] {
         guard isWord(reading), reading.count >= 2 else { return [reading] }
         let prefix = reading.lowercased()
-        let matches = vocabulary.filter { $0.lowercased().hasPrefix(prefix) && $0.count > reading.count }
-            .sorted { a, b in a.count == b.count ? a < b : a.count < b.count }
+        let matches = (common + AiKanaLatinCandidates.allSpellings)
+            .filter { $0.lowercased().hasPrefix(prefix) && $0.count > reading.count }
         var personal: [String: Int] = [:]
         for (key, words) in learned where key.lowercased().hasPrefix(prefix) {
             for (value, count) in words where value.lowercased().hasPrefix(prefix) && count > 0 {
@@ -60,7 +60,7 @@ final class AiKanaWordPrediction {
         }.prefix(12)
         var seen: Set<String> = [reading]
         var result = [reading] // Confirm NEVER silently completes a word.
-        for value in Array(ranked) + matches + system {
+        for value in Array(ranked) + system + matches {
             guard value.lowercased().hasPrefix(prefix), value.count <= 96 else { continue }
             let choice = casing(value, like: reading)
             if seen.insert(choice).inserted { result.append(choice) }
@@ -75,7 +75,15 @@ final class AiKanaWordPrediction {
         let knownCorrection = commonMisspellings[key].map { [$0] } ?? []
         var seen: Set<String> = [key]
         var result: [String] = []
-        for word in knownCorrection + system {
+        let nearby = vocabulary.filter { word in
+            let lower = word.lowercased()
+            return !lower.hasPrefix(key) && isOneEditAway(key, lower)
+        }.sorted { a, b in
+            let left = common.firstIndex(of: a.lowercased()) ?? Int.max
+            let right = common.firstIndex(of: b.lowercased()) ?? Int.max
+            return left == right ? a < b : left < right
+        }
+        for word in knownCorrection + system + nearby {
             let lower = word.lowercased()
             // Completions have their own lane. Only offer single-word corrections.
             guard isWord(word), !lower.hasPrefix(key), seen.insert(lower).inserted else { continue }
@@ -83,6 +91,19 @@ final class AiKanaWordPrediction {
             if result.count == 8 { break }
         }
         return result
+    }
+
+    private static func isOneEditAway(_ first: String, _ second: String) -> Bool {
+        let a = Array(first), b = Array(second)
+        guard abs(a.count - b.count) <= 1 else { return false }
+        var i = 0
+        while i < min(a.count, b.count), a[i] == b[i] { i += 1 }
+        if a.count < b.count { return Array(a.dropFirst(i)) == Array(b.dropFirst(i + 1)) }
+        if a.count > b.count { return Array(a.dropFirst(i + 1)) == Array(b.dropFirst(i)) }
+        guard i < a.count else { return false }
+        if Array(a.dropFirst(i + 1)) == Array(b.dropFirst(i + 1)) { return true }
+        return i + 1 < a.count && a[i] == b[i + 1] && a[i + 1] == b[i]
+            && Array(a.dropFirst(i + 2)) == Array(b.dropFirst(i + 2))
     }
 
     func cached(_ reading: String) -> [String] {

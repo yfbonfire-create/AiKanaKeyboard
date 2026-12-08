@@ -155,9 +155,6 @@ def proper_names(cache, out):
     def rows():
         with gzip.open(cache / "jmnedict.gz", "rb") as xml:
             for entry in elements(xml, "entry"):
-                tags = {node.text for node in entry.findall("./trans/name_type")}
-                if not NAME_TYPES.intersection(tags):
-                    continue
                 forms = {normalized(n.findtext("keb", "")): bool(n.findall("ke_pri"))
                          for n in entry.findall("k_ele") if not n.findall("ke_inf")}
                 for node in entry.findall("r_ele"):

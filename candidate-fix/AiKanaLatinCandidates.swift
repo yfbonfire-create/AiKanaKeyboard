@@ -785,11 +785,12 @@ enum AiKanaLatinCandidates {
     }
 
     static func augment(reading: String, local: [String], additional: [String] = []) -> [String] {
-        let spellings = candidates(for: reading) + additional + prefixCandidates(for: reading)
-        guard !spellings.isEmpty else { return local }
+        let spellings = candidates(for: reading) + additional
+        let predictions = prefixCandidates(for: reading)
+        guard !spellings.isEmpty || !predictions.isEmpty else { return local }
         var seen = Set<String>()
         // Do not auto-select an English spelling: preserve the first Mozc choice.
-        return (Array(local.prefix(1)) + spellings + Array(local.dropFirst()))
+        return (Array(local.prefix(1)) + spellings + Array(local.dropFirst()) + predictions)
             .filter { !$0.isEmpty && seen.insert($0).inserted }
     }
 }

@@ -909,7 +909,7 @@ final class KeyboardViewController: UIInputViewController, UIGestureRecognizerDe
           let names = AiKanaRelatedDictionary.properNames(for: reading)
               .filter { seen.insert($0).inserted }
           var result = candidates
-          result.insert(contentsOf: names, at: min(2, candidates.count))
+          result.append(contentsOf: names)
           return result
       }
 

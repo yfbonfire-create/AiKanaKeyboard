@@ -12,7 +12,7 @@ def once(s, old, new, label):
 
 def apply(root: Path):
     source = Path(__file__).resolve().parent
-    for name in ['AiKanaLatinCandidates.swift', 'AiKanaWordPrediction.swift']:
+    for name in ['AiKanaLatinCandidates.swift', 'AiKanaWordPrediction.swift', 'AiKanaCandidateRanking.swift']:
         shutil.copyfile(source/name, root/'KeyboardExtension'/name)
     path = root/'KeyboardExtension/KeyboardViewController.swift'
     s = path.read_text()
@@ -100,6 +100,26 @@ def apply(root: Path):
       }
 
       private func deleteOneCharacter(""", 'invalidate on host selection change')
+    s = once(s, 'let normal = includingProperNames(base, reading: composingText)',
+             """let supplemented = base + AiKanaRelatedDictionary.exactWords(for: composingText)
+              + AiKanaRelatedDictionary.predictions(for: composingText)
+          let normal = includingProperNames(supplemented, reading: composingText)""", 'complete indexed dictionary')
+    start = s.index('          let scores = learnedCounts[composingText] ?? [:]')
+    end = s.index('          cachedReading = composingText', start)
+    s = s[:start] + """          let sortedNormal = AiKanaCandidateRanking.rank(
+              reading: composingText, candidates: normal, learned: learnedCounts,
+              preserveLiteral: mode == .english)
+""" + s[end:]
+    s = once(s, '      private func rememberConversion(_ candidate: String) {',
+             """      private func rememberConversion(_ candidate: String) {""", 'learning entry point')
+    s = once(s, '          counts[candidate] = min((counts[candidate] ?? 0) + 1, 10000)',
+             '          counts[candidate] = min(max(0, counts[candidate] ?? 0) + 1, 10000)', 'validate old learning counts')
+    s = once(s, '          learnedCounts[composingText] = counts',
+             """          let trimmed = counts.sorted { $0.value == $1.value ? $0.key < $1.key : $0.value > $1.value }.prefix(64)
+          learnedCounts[composingText] = Dictionary(uniqueKeysWithValues: trimmed.map { ($0.key, $0.value) })""", 'bound per-reading learning')
+    # The online result is captured before finishComposition clears the request.
+    s = once(s, 'finishComposition(with: selected, learn: false)\n              return\n          }\n          guard !composingText.isEmpty',
+             'finishComposition(with: selected, learn: true)\n              return\n          }\n          guard !composingText.isEmpty', 'learn selected online candidates')
     path.write_text(s)
     print('OFFLINE_ENGLISH_AND_LATIN_CANDIDATES_PASS')
 

@@ -60,6 +60,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 native-app/build_latin_dictionary.py mozc-native/src/data/dictionary_oss RelatedDictionaries/MozcLatin.sqlite | tee native-mozc-latin.log
+          python3 native-app/build_full_dictionary.py mozc-native/src/data/dictionary_oss RelatedDictionaries/MozcFull.sqlite | tee native-mozc-full.log
       - name: Validate candidate display, English completion and UIKit regressions
         run: |
           set -euo pipefail
@@ -207,14 +208,15 @@ jobs:
           for folder, identifier in [(app, 'jp.aikana.keyboard.v2'), (ext, 'jp.aikana.keyboard.v2.extension')]:
               info = plistlib.loads((folder/'Info.plist').read_bytes())
               assert info['CFBundleIdentifier'] == identifier
-              assert info['CFBundleShortVersionString'] == '2.13.6'
-              assert info['CFBundleVersion'] == '28'
+              assert info['CFBundleShortVersionString'] == '2.14.0'
+              assert info['CFBundleVersion'] == '29'
           info = plistlib.loads((ext/'Info.plist').read_bytes())
           assert info['NSExtension']['NSExtensionAttributes']['RequestsOpenAccess'] is True
           info = json.loads((ext/'build-info.json').read_text())
           assert hashlib.sha256((ext/'mozc.data').read_bytes()).hexdigest() == info['dictionary_sha256']
           assert (ext/'mozc.data').stat().st_size > 1_000_000
           assert (ext/'MozcLatin.sqlite').stat().st_size > 0
+          assert (ext/'MozcFull.sqlite').stat().st_size > 1000000
           log = Path('native-conversion-test.log').read_text()
           assert 'REAL_MOZC_CONVERSION_PASS' in log and 'REAL_MOZC_PREFIX_PREDICTION_PASS' in log
           inputs = Path('native-input-tests.log').read_text()
@@ -232,13 +234,13 @@ jobs:
           PY
           mkdir -p dist/Payload
           cp -R "$APP" dist/Payload/
-          (cd dist && zip -qry AiKanaKeyboard-2.13.6-native-Mozc-unsigned.ipa Payload)
-          unzip -t dist/AiKanaKeyboard-2.13.6-native-Mozc-unsigned.ipa
+          (cd dist && zip -qry AiKanaKeyboard-2.14.0-native-Mozc-unsigned.ipa Payload)
+          unzip -t dist/AiKanaKeyboard-2.14.0-native-Mozc-unsigned.ipa
           shasum -a 256 dist/*.ipa > dist/SHA256SUMS.txt
       - name: Upload native IPA
         uses: actions/upload-artifact@v4
         with:
-          name: AiKanaKeyboard-2.13.6-native-Mozc-unsigned-IPA
+          name: AiKanaKeyboard-2.14.0-native-Mozc-unsigned-IPA
           path: |
             dist/*.ipa
             dist/SHA256SUMS.txt
