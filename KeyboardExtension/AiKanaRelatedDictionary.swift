@@ -159,7 +159,7 @@ enum AiKanaRelatedDictionary {
         guard let key = kanaReading(input), (3...12).contains(key.count) else { return [] }
         var seen = excluding
         if let common = frequentMistakes[key] {
-            return common.filter { seen.insert($0).inserted }
+            return common
         }
         // A known reading may be an unusual name. Keep the correction lane quiet in that case.
         guard (fullWords?.lookup(key, limit: 1) ?? []).isEmpty,

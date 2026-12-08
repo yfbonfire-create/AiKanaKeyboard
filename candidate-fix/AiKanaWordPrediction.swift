@@ -75,7 +75,7 @@ final class AiKanaWordPrediction {
         let knownCorrection = commonMisspellings[key].map { [$0] } ?? []
         var seen: Set<String> = [key]
         var result: [String] = []
-        let nearby = vocabulary.filter { word in
+        let nearby = (knownCorrection.isEmpty && system.isEmpty ? vocabulary : []).filter { word in
             let lower = word.lowercased()
             return !lower.hasPrefix(key) && isOneEditAway(key, lower)
         }.sorted { a, b in
@@ -87,7 +87,8 @@ final class AiKanaWordPrediction {
             let lower = word.lowercased()
             // Completions have their own lane. Only offer single-word corrections.
             guard isWord(word), !lower.hasPrefix(key), seen.insert(lower).inserted else { continue }
-            result.append(casing(word, like: reading))
+            let spelling = common.contains(lower) ? lower : word
+            result.append(casing(spelling, like: reading))
             if result.count == 8 { break }
         }
         return result
