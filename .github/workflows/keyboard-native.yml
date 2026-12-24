@@ -9,6 +9,7 @@ on:
       - 'input-editing/**'
       - 'startup-fix/**'
       - 'candidate-fix/**'
+      - 'zenz/**'
       - '.github/workflows/keyboard-native.yml'
 
 permissions:
@@ -42,9 +43,15 @@ jobs:
           swiftc -frontend -parse .input-test/KeyboardExtension/KeyboardViewController.swift
       - name: Install build tools
         run: |
-          brew install bazelisk xcodegen poppler
+          brew install bazelisk xcodegen poppler cmake
           python3 -m venv .build-tools
           .build-tools/bin/pip install PyYAML==6.0.3
+      - name: Build and test pinned Zenz model on CPU
+        run: |
+          set -euo pipefail
+          python3 zenz/prepare.py host --cache "$RUNNER_TEMP/aikana-zenz" 2>&1 | tee native-zenz-test.log
+          grep -q REAL_ZENZ_CONTEXT_RERANKING_AND_FALLBACK_PASS native-zenz-test.log
+          python3 zenz/prepare.py ios --cache "$RUNNER_TEMP/aikana-zenz" 2>&1 | tee native-zenz-build.log
       - name: Index offline synonyms, rewrites and proper names
         run: |
           set -euo pipefail
@@ -69,7 +76,7 @@ jobs:
           import shutil, json
           target = Path('.ui-validation')
           target.mkdir()
-          for name in ['App', 'KeyboardExtension', 'input-editing', 'native-app', 'startup-fix', 'candidate-fix', 'RelatedDictionaries']:
+          for name in ['App', 'KeyboardExtension', 'input-editing', 'native-app', 'startup-fix', 'candidate-fix', 'RelatedDictionaries', 'zenz']:
               shutil.copytree(name, target/name)
           shutil.copy2('project.yml', target/'project.yml')
           (target/'NativeMozc').mkdir()
@@ -193,6 +200,8 @@ jobs:
           APP=build/Build/Products/Release-iphoneos/AiKanaKeyboard.app
           EXT="$APP/PlugIns/AiKanaExtension.appex"
           test -f "$EXT/mozc.data"
+          cmp ZenzResources/zenz-v3.2-xsmall-q5.gguf "$EXT/zenz-v3.2-xsmall-q5.gguf"
+          cmp ZenzResources/Zenz-NOTICE.txt "$EXT/Zenz-NOTICE.txt"
           test -f "$EXT/NOTICE.txt"
           for resource in WordNet.sqlite SimplePPDB.sqlite JMnedict.sqlite Gazetteer.sqlite WordNet-License.txt; do
             cmp "RelatedDictionaries/$resource" "$EXT/$resource"
@@ -200,6 +209,7 @@ jobs:
           test -f "$EXT/build-info.json"
           xcrun nm "$EXT/AiKanaExtension" > native-extension-symbols.txt
           grep -q _aikana_mozc_candidates native-extension-symbols.txt
+          grep -q _aikana_zenz_rank native-extension-symbols.txt
           python3 - <<'PY'
           from pathlib import Path
           import hashlib, json, plistlib
@@ -208,8 +218,8 @@ jobs:
           for folder, identifier in [(app, 'jp.aikana.keyboard.v2'), (ext, 'jp.aikana.keyboard.v2.extension')]:
               info = plistlib.loads((folder/'Info.plist').read_bytes())
               assert info['CFBundleIdentifier'] == identifier
-              assert info['CFBundleShortVersionString'] == '2.14.0'
-              assert info['CFBundleVersion'] == '29'
+              assert info['CFBundleShortVersionString'] == '2.15.0'
+              assert info['CFBundleVersion'] == '30'
           info = plistlib.loads((ext/'Info.plist').read_bytes())
           assert info['NSExtension']['NSExtensionAttributes']['RequestsOpenAccess'] is True
           info = json.loads((ext/'build-info.json').read_text())
@@ -234,13 +244,13 @@ jobs:
           PY
           mkdir -p dist/Payload
           cp -R "$APP" dist/Payload/
-          (cd dist && zip -qry AiKanaKeyboard-2.14.0-native-Mozc-unsigned.ipa Payload)
-          unzip -t dist/AiKanaKeyboard-2.14.0-native-Mozc-unsigned.ipa
+          (cd dist && zip -qry AiKanaKeyboard-2.15.0-native-Mozc-unsigned.ipa Payload)
+          unzip -t dist/AiKanaKeyboard-2.15.0-native-Mozc-unsigned.ipa
           shasum -a 256 dist/*.ipa > dist/SHA256SUMS.txt
       - name: Upload native IPA
         uses: actions/upload-artifact@v4
         with:
-          name: AiKanaKeyboard-2.14.0-native-Mozc-unsigned-IPA
+          name: AiKanaKeyboard-2.15.0-native-Mozc-unsigned-IPA
           path: |
             dist/*.ipa
             dist/SHA256SUMS.txt
@@ -261,3 +271,4 @@ jobs:
             project-native.json
             simulator-devices.json
           if-no-files-found: warn
+

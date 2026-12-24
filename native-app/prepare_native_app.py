@@ -41,19 +41,20 @@ controller.write_text(text)
 runpy.run_path(str(root / 'input-editing/patch_keyboard.py'))['apply'](root)
 runpy.run_path(str(root / 'input-editing/patch_interaction.py'))['apply'](root)
 runpy.run_path(str(root / 'candidate-fix/apply.py'))['apply'](root)
+runpy.run_path(str(root / 'zenz/apply.py'))['apply'](root)
 
 app = root / 'App/AiKanaApp.swift'
-text = re.sub(r'AiKanaKeyboard 2\.[0-9]+', 'AiKanaKeyboard 2.14.0', app.read_text())
+text = re.sub(r'AiKanaKeyboard 2\.[0-9]+', 'AiKanaKeyboard 2.15.0', app.read_text())
 app.write_text(text)
 
 project = yaml.safe_load((root / 'project.yml').read_text())
-project['settings']['base']['MARKETING_VERSION'] = '2.14.0'
-project['settings']['base']['CURRENT_PROJECT_VERSION'] = '29'
+project['settings']['base']['MARKETING_VERSION'] = '2.15.0'
+project['settings']['base']['CURRENT_PROJECT_VERSION'] = '30'
 project['targets']['AiKanaKeyboard']['settings']['base']['PRODUCT_BUNDLE_IDENTIFIER'] = 'jp.aikana.keyboard.v2'
 ext = project['targets']['AiKanaExtension']
 settings = ext['settings']['base']
 settings['PRODUCT_BUNDLE_IDENTIFIER'] = 'jp.aikana.keyboard.v2.extension'
-settings['SWIFT_OBJC_BRIDGING_HEADER'] = '$(SRCROOT)/NativeMozc/aikana_mozc_bridge.h'
+settings['SWIFT_OBJC_BRIDGING_HEADER'] = '$(SRCROOT)/zenz/Bridging.h'
 settings['CLANG_CXX_LIBRARY'] = 'libc++'
 settings['APPLICATION_EXTENSION_API_ONLY'] = 'YES'
 assert ext['info']['properties']['NSExtension']['NSExtensionAttributes']['RequestsOpenAccess'] is True
@@ -61,7 +62,9 @@ manifest = json.loads((root / 'NativeMozc/link-manifest.json').read_text())
 flags = ['$(inherited)', '$(SRCROOT)/NativeMozc/libAiKanaMozc.a', '-lc++', '-framework', 'Foundation']
 for flag in manifest['link_flags']:
     flags.extend(shlex.split(flag))
+flags.append('$(SRCROOT)/ZenzResources/libAiKanaZenz.a')
 settings['OTHER_LDFLAGS'] = flags
+settings['SWIFT_ACTIVE_COMPILATION_CONDITIONS'] = '$(inherited) AIKANA_ZENZ_ENABLED'
 ext['sources'] += [
     {'path': 'native-app/AiKanaNativeMozc.swift'},
     {'path': 'input-editing/AiKanaInputBehavior.swift'},
@@ -71,6 +74,10 @@ ext['sources'] += [
     {'path': 'NativeMozc/NOTICE.txt', 'buildPhase': 'resources'},
     {'path': 'NativeMozc/build-info.json', 'buildPhase': 'resources'},
 ]
+for name in ('zenz-v3.2-xsmall-q5.gguf', 'Zenz-NOTICE.txt', 'llama-LICENSE.txt'):
+    resource = f'ZenzResources/{name}'
+    if (root / resource).is_file():
+        ext['sources'].append({'path': resource, 'buildPhase': 'resources'})
 for name in ('WordNet.sqlite', 'SimplePPDB.sqlite', 'JMnedict.sqlite', 'Gazetteer.sqlite', 'MozcLatin.sqlite', 'MozcFull.sqlite', 'WordNet-License.txt'):
     resource = f'RelatedDictionaries/{name}'
     if (root / resource).is_file():
@@ -84,4 +91,5 @@ assert 'AiKanaKeyboardInteraction.action(identifier: sender.accessibilityIdentif
 assert 'AiKanaLatinCandidates.augment' in source
 assert 'editingProxy.documentIdentifier' not in source, 'Do not force-bridge unavailable host identity'
 assert 'guard isViewLoaded else { return }' in source
-print('Native 2.14.0/29: offline conversion, compact candidate row and expanded candidate grid')
+print('Native 2.15.0/30: offline conversion, compact candidate row and expanded candidate grid')
+
