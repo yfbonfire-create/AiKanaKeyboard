@@ -20,7 +20,7 @@ concurrency:
 
 jobs:
   native-ipa:
-    runs-on: macos-15-intel
+    runs-on: macos-26-intel
     timeout-minutes: 60
     env:
       MOZC_REVISION: c4ed4683fb400b240e81d0a3895d024e3e21325e
