@@ -39,7 +39,7 @@ def apply(root):
     # A low-memory event releases the model instead of restarting the keyboard.
     s=once(s,'      private func showUtilityMenu() {','''      override func didReceiveMemoryWarning() {
           super.didReceiveMemoryWarning()
-          zenz.suspend()
+          zenz.pauseForMemoryPressure()
       }
 
       private func showUtilityMenu() {''')

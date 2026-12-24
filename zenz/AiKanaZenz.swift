@@ -16,12 +16,14 @@ final class AiKanaZenz {
     private var cached: [String] = []
     private var handle: UnsafeMutableRawPointer?
     private var attempted = false
+    private var memoryLimited = false
     private(set) var status = "待機中"
     private static let checksum = "00c64b3d318045a708d0cad5434faccab10f5481a49e6362864551fd0995fa58"
 
     func rank(reading: String, context: String, candidates: [String], changed: @escaping () -> Void) -> [String] {
         precondition(Thread.isMainThread)
-        guard Self.enabled, reading.count >= 2, reading.count <= 48 else { return candidates }
+        guard Self.enabled, !memoryLimited, reading.count >= 2, reading.count <= 48,
+              reading.unicodeScalars.allSatisfy({ (0x3041...0x3096).contains($0.value) || $0.value == 0x30FC }) else { return candidates }
         let kana = reading.applyingTransform(.hiraganaToKatakana, reverse: false) ?? reading
         var seen = Set<String>()
         let pool = Array(candidates.filter {
@@ -94,6 +96,14 @@ final class AiKanaZenz {
             #endif
             self.handle = nil; self.attempted = false
         }
+    }
+    func pauseForMemoryPressure() {
+        suspend(); memoryLimited = true; status = "メモリ不足のため通常変換"
+    }
+    deinit {
+        #if AIKANA_ZENZ_ENABLED
+        if let handle { aikana_zenz_destroy(handle) }
+        #endif
     }
     private func currentToken() -> UInt64 {
         lock.lock(); defer { lock.unlock() }; return revision
