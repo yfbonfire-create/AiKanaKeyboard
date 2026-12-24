@@ -50,6 +50,8 @@ jobs:
           curl -fsSL --retry 2 https://github.com/yonaskolb/XcodeGen/releases/download/2.44.1/xcodegen.zip -o .build-tools/xcodegen.zip
           unzip -q .build-tools/xcodegen.zip -d .build-tools/xcodegen-release
           cp .build-tools/xcodegen-release/xcodegen/bin/xcodegen .build-tools/bin/xcodegen
+          cp -R .build-tools/xcodegen-release/xcodegen/share .build-tools/
+          test -f .build-tools/share/xcodegen/SettingPresets/base.yml
           chmod +x .build-tools/bin/xcodegen
           echo "$GITHUB_WORKSPACE/.build-tools/bin" >> "$GITHUB_PATH"
       - name: Restore pinned Zenz compilation cache
