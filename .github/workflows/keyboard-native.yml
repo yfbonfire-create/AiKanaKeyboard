@@ -43,9 +43,19 @@ jobs:
           swiftc -frontend -parse .input-test/KeyboardExtension/KeyboardViewController.swift
       - name: Install build tools
         run: |
-          brew install bazelisk xcodegen poppler cmake
+          export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1
+          if ! command -v pdftotext >/dev/null; then
+            brew install --force-bottle poppler
+          fi
           python3 -m venv .build-tools
-          .build-tools/bin/pip install PyYAML==6.0.3
+          .build-tools/bin/pip install PyYAML==6.0.3 cmake==3.31.6
+          curl -fsSL --retry 2 https://github.com/bazelbuild/bazelisk/releases/download/v1.26.0/bazelisk-darwin-amd64 -o .build-tools/bin/bazelisk
+          chmod +x .build-tools/bin/bazelisk
+          curl -fsSL --retry 2 https://github.com/yonaskolb/XcodeGen/releases/download/2.44.1/xcodegen.zip -o .build-tools/xcodegen.zip
+          unzip -q .build-tools/xcodegen.zip -d .build-tools/xcodegen-release
+          cp .build-tools/xcodegen-release/xcodegen/bin/xcodegen .build-tools/bin/xcodegen
+          chmod +x .build-tools/bin/xcodegen
+          echo "$GITHUB_WORKSPACE/.build-tools/bin" >> "$GITHUB_PATH"
       - name: Build and test pinned Zenz model on CPU
         run: |
           set -euo pipefail
