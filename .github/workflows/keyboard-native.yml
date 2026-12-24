@@ -52,12 +52,24 @@ jobs:
           cp .build-tools/xcodegen-release/xcodegen/bin/xcodegen .build-tools/bin/xcodegen
           chmod +x .build-tools/bin/xcodegen
           echo "$GITHUB_WORKSPACE/.build-tools/bin" >> "$GITHUB_PATH"
+      - name: Restore pinned Zenz compilation cache
+        uses: actions/cache/restore@v4
+        id: zenz-cache
+        with:
+          path: ${{ runner.temp }}/aikana-zenz
+          key: zenz-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('zenz/native/**', 'zenz/tests/**', 'zenz/prepare.py') }}
       - name: Build and test pinned Zenz model on CPU
         run: |
           set -euo pipefail
           python3 zenz/prepare.py host --cache "$RUNNER_TEMP/aikana-zenz" 2>&1 | tee native-zenz-test.log
           grep -q REAL_ZENZ_CONTEXT_RERANKING_AND_FALLBACK_PASS native-zenz-test.log
           python3 zenz/prepare.py ios --cache "$RUNNER_TEMP/aikana-zenz" 2>&1 | tee native-zenz-build.log
+      - name: Save validated Zenz compilation cache
+        if: steps.zenz-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/aikana-zenz
+          key: ${{ steps.zenz-cache.outputs.cache-primary-key }}
       - name: Index offline synonyms, rewrites and proper names
         run: |
           set -euo pipefail

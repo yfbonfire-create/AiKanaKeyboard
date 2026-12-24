@@ -51,6 +51,8 @@ def reading(text):
 
 def fetch(cache):
     for name, (url, checksum) in SOURCES.items():
+        if name == "gsi.pdf" and Path(__file__).with_name("gazetteer-2021.tsv").is_file():
+            continue
         path = cache / name
         if not path.exists():
             temporary = path.with_suffix(".download")
@@ -177,20 +179,25 @@ def proper_names(cache, out):
     print(f"JMnedict: {pairs:,} exact reading/spelling pairs")
 
 def geographic_names(cache, out):
-    if shutil.which("pdftotext"):
-        content = subprocess.check_output(["pdftotext", "-layout", str(cache / "gsi.pdf"), "-"], text=True)
+    bundled = Path(__file__).with_name("gazetteer-2021.tsv")
+    if bundled.is_file():
+        pairs = {tuple(line.split("\t",1)) for line in bundled.read_text().splitlines()
+                 if line and not line.startswith("#")}
     else:
-        from pypdf import PdfReader
-        content = "\n".join(page.extract_text(extraction_mode="layout")
-                            for page in PdfReader(cache / "gsi.pdf").pages)
-    pairs = set()
-    for line in content.splitlines():
-        match = GAZETTEER_ROW.match(line)
-        if match:
-            word, kana = match.groups()
-            word = normalized(word)
-            key = reading(kana)
-            pairs.add((ERRATA.get((word, key), key), word))
+        if shutil.which("pdftotext"):
+            content = subprocess.check_output(["pdftotext", "-layout", str(cache / "gsi.pdf"), "-"], text=True)
+        else:
+            from pypdf import PdfReader
+            content = "\n".join(page.extract_text(extraction_mode="layout")
+                                for page in PdfReader(cache / "gsi.pdf").pages)
+        pairs = set()
+        for line in content.splitlines():
+            match = GAZETTEER_ROW.match(line)
+            if match:
+                word, kana = match.groups()
+                word = normalized(word)
+                key = reading(kana)
+                pairs.add((ERRATA.get((word, key), key), word))
     if len(pairs) < 3000:
         raise ValueError(f"Gazetteer appears incomplete: {len(pairs)} entries")
     with sqlite3.connect(out / "Gazetteer.sqlite") as db:
