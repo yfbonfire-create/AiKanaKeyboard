@@ -177,7 +177,12 @@ def proper_names(cache, out):
     print(f"JMnedict: {pairs:,} exact reading/spelling pairs")
 
 def geographic_names(cache, out):
-    content = subprocess.check_output(["pdftotext", "-layout", str(cache / "gsi.pdf"), "-"], text=True)
+    if shutil.which("pdftotext"):
+        content = subprocess.check_output(["pdftotext", "-layout", str(cache / "gsi.pdf"), "-"], text=True)
+    else:
+        from pypdf import PdfReader
+        content = "\n".join(page.extract_text(extraction_mode="layout")
+                            for page in PdfReader(cache / "gsi.pdf").pages)
     pairs = set()
     for line in content.splitlines():
         match = GAZETTEER_ROW.match(line)
@@ -230,3 +235,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+
