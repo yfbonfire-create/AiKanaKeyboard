@@ -57,7 +57,7 @@ final class AiKanaNativeMozc {
                 }
             }
             if let handle = self.handle, self.isCurrent(requestToken) {
-                let mixed = AiKanaLatinSentence.candidates(for: reading) { span in
+                let mixed = AiKanaLatinSentence.candidates(for: reading, native: values.first) { span in
                     guard self.isCurrent(requestToken), span.utf8.count <= 2048 else { return span }
                     var buffer = [CChar](repeating: 0, count: 65536)
                     let bytes = buffer.withUnsafeMutableBufferPointer { storage in

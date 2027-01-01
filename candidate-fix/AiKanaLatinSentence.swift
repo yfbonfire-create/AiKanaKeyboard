@@ -92,11 +92,47 @@ enum AiKanaLatinSentence {
         if copied < original.count { result.append(Piece(reading: String(original[copied...]), spellings: [])) }
         return result
     }
-    static func candidates(for reading: String, convert: (String) -> String) -> [String] {
+    private static func surface(_ text: String, plan: [Piece]) -> [String] {
+        var at = text.startIndex, result = [""]
+        func asciiLetter(_ char: Character) -> Bool {
+            char.unicodeScalars.count == 1 && char.unicodeScalars.allSatisfy {
+                (65...90).contains($0.value) || (97...122).contains($0.value)
+            }
+        }
+        for piece in plan where !piece.spellings.isEmpty {
+            let hira = normalized(piece.reading)
+            let kata = hira.applyingTransform(.hiraganaToKatakana, reverse: false) ?? hira
+            var found: Range<String.Index>?
+            for alias in [piece.reading, hira, kata] + piece.spellings {
+                var begin = at
+                while begin < text.endIndex, let range = text.range(of: alias, options: [.caseInsensitive, .widthInsensitive], range: begin..<text.endIndex) {
+                    let ascii = alias.unicodeScalars.allSatisfy { $0.value < 128 }
+                    let inside = ascii && ((range.lowerBound > text.startIndex && asciiLetter(text[text.index(before: range.lowerBound)])) ||
+                        (range.upperBound < text.endIndex && asciiLetter(text[range.upperBound])))
+                    if !inside {
+                        if found == nil || range.lowerBound < found!.lowerBound { found = range }
+                        break
+                    }
+                    begin = range.upperBound
+                }
+            }
+            guard let range = found else { return [] }
+            let prefix = String(text[at..<range.lowerBound])
+            var next: [String] = []
+            for before in result { for word in piece.spellings.prefix(2) where next.count < 4 { next.append(before + prefix + word) } }
+            result = next; at = range.upperBound
+        }
+        return result.map { $0 + String(text[at...]) }
+    }
+    static func candidates(for reading: String, native: String? = nil, convert: (String) -> String) -> [String] {
         var combined: [String] = [], converted: [String: String] = [:]
         for includeCommon in [false, true] {
             let plan = pieces(for: reading, includeCommon: includeCommon)
             if plan.isEmpty { continue }
+            if let native, native != reading {
+                let aligned = surface(native, plan: plan)
+                if !aligned.isEmpty { combined += aligned; continue }
+            }
             var result = [""]
             for piece in plan {
             if piece.spellings.isEmpty {

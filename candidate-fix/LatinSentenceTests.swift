@@ -29,7 +29,7 @@ import Foundation
             ("ゆーえすびーにほぞんする", "USBに保存する")
         ]
         for (reading, expected) in cases {
-            let result = AiKanaLatinSentence.candidates(for: reading, convert: convert)
+            let result = AiKanaLatinSentence.candidates(for: reading, native: real ? convert(reading) : nil, convert: convert)
             precondition(result.contains(expected) || result.contains(expected.replacingOccurrences(of: "聞く", with: "聴く")), "\(reading): \(result)")
         }
         for input in ["おんらいん", "たのしむ", "ぱすわーど", "くらうど"] {
@@ -39,6 +39,8 @@ import Foundation
             precondition(AiKanaLatinSentence.candidates(for: input, convert: convert).contains("Wi-Fiの設定"))
         }
         precondition(AiKanaLatinSentence.candidates(for: "ぶらうざのあっぷでーと", convert: convert).contains("browserのupdate"))
+        precondition(AiKanaLatinSentence.candidates(for: "えっじでかく", native: "エッジで書く", convert: { $0 }).contains("Edgeで書く"))
+        precondition(AiKanaLatinSentence.candidates(for: "ぴーしーのせってい", native: "AppClonerでPCの設定", convert: { $0 }).contains("AppClonerでPCの設定"))
         let long = String(repeating: "きょうはせっていをかくにんして", count: 9)
         let result = AiKanaLatinSentence.candidates(for: long + "あんどろいどのわいふぁいせっていをかえる。", convert: convert)
         precondition(result.contains(convert(long) + "AndroidのWi-Fi" + convert("せっていをかえる。")))
