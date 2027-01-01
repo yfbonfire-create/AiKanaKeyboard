@@ -116,18 +116,26 @@ def apply(root: Path):
     end = s.index('          cachedReading = composingText', start)
     s = s[:start] + """          let sortedNormal = AiKanaCandidateRanking.rank(
               reading: composingText, candidates: normal, learned: learnedCounts,
-              preserveLiteral: mode == .english)
+              preserveLiteral: mode == .english, recent: recentExplicitCandidates)
 """ + s[end:]
     s = once(s, '      private func rememberConversion(_ candidate: String) {',
              """      private func rememberConversion(_ candidate: String) {""", 'learning entry point')
     s = once(s, '          counts[candidate] = min((counts[candidate] ?? 0) + 1, 10000)',
              '          counts[candidate] = min(max(0, counts[candidate] ?? 0) + 1, 10000)', 'validate old learning counts')
     s = once(s, '          learnedCounts[composingText] = counts',
-             """          let trimmed = counts.sorted { $0.value == $1.value ? $0.key < $1.key : $0.value > $1.value }.prefix(64)
-          learnedCounts[composingText] = Dictionary(uniqueKeysWithValues: trimmed.map { ($0.key, $0.value) })""", 'bound per-reading learning')
+             """          let trimmed = counts.filter { $0.key != candidate }
+              .sorted { $0.value == $1.value ? $0.key < $1.key : $0.value > $1.value }.prefix(63)
+          var kept = Dictionary(uniqueKeysWithValues: trimmed.map { ($0.key, $0.value) })
+          kept[candidate] = counts[candidate]
+          learnedCounts[composingText] = kept
+          recentExplicitCandidates[composingText] = candidate
+          UserDefaults.standard.set(recentExplicitCandidates, forKey: "AiKana.lastExplicitCandidate.v1")""", 'bound per-reading learning')
     # The online result is captured before finishComposition clears the request.
     s = once(s, 'finishComposition(with: selected, learn: false)\n              return\n          }\n          guard !composingText.isEmpty',
              'finishComposition(with: selected, learn: true)\n              return\n          }\n          guard !composingText.isEmpty', 'learn selected online candidates')
+    s = once(s, '      private var candidateIndex = 0',
+             '      private var recentExplicitCandidates = UserDefaults.standard.dictionary(forKey: "AiKana.lastExplicitCandidate.v1") as? [String: String] ?? [:]\n      private var candidateIndex = 0',
+             'persist explicit correction preferences')
     path.write_text(s)
     print('OFFLINE_ENGLISH_AND_LATIN_CANDIDATES_PASS')
 

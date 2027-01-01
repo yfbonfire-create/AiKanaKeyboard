@@ -28,8 +28,9 @@ enum AiKanaCandidateRanking {
             .filter { seen.insert($0).inserted }
     }
     static func rank(reading: String, candidates: [String], learned: [String: [String: Int]],
-                     preserveLiteral: Bool = false) -> [String] {
+                     preserveLiteral: Bool = false, recent: [String: String] = [:]) -> [String] {
         let scores = learned[reading] ?? [:]
+        let preferred = recent[reading].flatMap { (scores[$0] ?? 0) > 0 ? $0 : nil }
         let personal = scores.keys.filter { (scores[$0] ?? 0) > 0 && !$0.isEmpty }
             .sorted { a, b in
                 let left = scores[a] ?? 0, right = scores[b] ?? 0
@@ -42,6 +43,10 @@ enum AiKanaCandidateRanking {
             if preserveLiteral {
                 if a == reading { return b != reading }
                 if b == reading { return false }
+            }
+            if let preferred {
+                if a == preferred { return b != preferred }
+                if b == preferred { return false }
             }
             let left = scores[a] ?? 0, right = scores[b] ?? 0
             if left != right { return left > right }

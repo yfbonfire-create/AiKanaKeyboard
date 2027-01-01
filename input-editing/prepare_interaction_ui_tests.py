@@ -78,6 +78,7 @@ final class InteractionUITests: XCTestCase {
         let proxy = TextViewProxy()
         init() {
             UserDefaults.standard.removeObject(forKey: "AiKana.conversionLearning.v1")
+            UserDefaults.standard.removeObject(forKey: "AiKana.lastExplicitCandidate.v1")
             controller.testingDocumentProxy = proxy
             controller.loadViewIfNeeded()
             controller.view.frame = CGRect(x: 0, y: 0, width: 390, height: 322)
@@ -286,3 +287,4 @@ project = {
 }
 (root / 'project-interaction-tests.json').write_text(json.dumps(project, indent=2))
 print('UIKit test harness uses the generated production controller and real UITextView marked text.')
+

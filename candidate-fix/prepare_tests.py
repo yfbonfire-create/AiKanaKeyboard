@@ -129,6 +129,11 @@ final class CandidateFixUITests: XCTestCase {
         XCTAssertEqual(english.first, "hel")
     }
 
+    func testExplicitCorrectionOverridesLegacyAutomaticCount() {
+        let values = AiKanaCandidateRanking.rank(reading: "はし", candidates: ["派し", "橋"],
+            learned: ["はし": ["派し": 100, "橋": 1]], recent: ["はし": "橋"])
+        XCTAssertEqual(values.first, "橋")
+    }
     func testContextRankingProtectsNativeTopAndCannotPromoteLongTail() {
         let base = ["橋", "箸", "端", "はし", "ハシ", "土師", "櫨", "嘴", "レアな補完"]
         let ranked = AiKanaCandidateRanking.contextual(base: base, ranked: ["レアな補完", "箸", "不正な候補", "箸"])
