@@ -28,16 +28,21 @@ enum AiKanaCandidateRanking {
             .filter { seen.insert($0).inserted }
     }
     static func rank(reading: String, candidates: [String], learned: [String: [String: Int]],
-                     preserveLiteral: Bool = false, recent: [String: String] = [:]) -> [String] {
+                     preserveLiteral: Bool = false, recent: [String: String]? = nil) -> [String] {
         let scores = learned[reading] ?? [:]
-        let preferred = recent[reading].flatMap { (scores[$0] ?? 0) > 0 ? $0 : nil }
+        let lastExplicit = recent.flatMap { $0[reading] }
+        let preferred = lastExplicit.flatMap { (scores[$0] ?? 0) > 0 ? $0 : nil }
+        // Old versions also counted automatic confirmations. Retain those words
+        // without promoting them until the user makes an explicit selection.
+        let trustHistory = recent == nil || preferred != nil
         let personal = scores.keys.filter { (scores[$0] ?? 0) > 0 && !$0.isEmpty }
             .sorted { a, b in
                 let left = scores[a] ?? 0, right = scores[b] ?? 0
                 return left == right ? a < b : left > right
             }
         var seen = Set<String>()
-        let values = (personal + candidates).filter { !$0.isEmpty && seen.insert($0).inserted }
+        let combined = trustHistory ? personal + candidates : candidates + personal
+        let values = combined.filter { !$0.isEmpty && seen.insert($0).inserted }
         let positions = Dictionary(uniqueKeysWithValues: values.enumerated().map { ($0.element, $0.offset) })
         return values.sorted { a, b in
             if preserveLiteral {
@@ -48,7 +53,8 @@ enum AiKanaCandidateRanking {
                 if a == preferred { return b != preferred }
                 if b == preferred { return false }
             }
-            let left = scores[a] ?? 0, right = scores[b] ?? 0
+            let left = trustHistory ? (scores[a] ?? 0) : 0
+            let right = trustHistory ? (scores[b] ?? 0) : 0
             if left != right { return left > right }
             return (positions[a] ?? 0) < (positions[b] ?? 0)
         }
