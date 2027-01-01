@@ -10,7 +10,7 @@ import Foundation
                 // Process.arguments may use filesystem Unicode normalization on
                 // Darwin. Transport exact UTF-8 bytes as ASCII, as withCString
                 // does in the production adapter.
-                let hex = reading.utf8.map { String(format: "%02x", $0) }.joined()
+                let hex = reading.precomposedStringWithCanonicalMapping.utf8.map { String(format: "%02x", $0) }.joined()
                 process.arguments = [CommandLine.arguments[2], CommandLine.arguments[3], "convert-utf8-hex", hex]
                 process.standardOutput = output
                 process.standardError = FileHandle.nullDevice
@@ -45,6 +45,12 @@ import Foundation
             let result = AiKanaLatinSentence.candidates(for: reading, native: real ? convert(reading) : nil, convert: convert)
             trace("LATIN_SENTENCE_RESULT \(reading): \(result)")
             precondition(result.contains(expected) || result.contains(expected.replacingOccurrences(of: "聞く", with: "聴く")), "\(reading): \(result)")
+        }
+        if real {
+            let decomposed = "ぶるーとぅーすでおんがくをきく".decomposedStringWithCanonicalMapping
+            let values = AiKanaLatinSentence.candidates(for: decomposed, native: convert(decomposed), convert: convert)
+            trace("DECOMPOSED_READING_RESULT \(values)")
+            precondition(values.contains("Bluetoothで音楽を聞く") || values.contains("Bluetoothで音楽を聴く"))
         }
         for input in ["おんらいん", "たのしむ", "ぱすわーど", "くらうど"] {
             precondition(AiKanaLatinSentence.pieces(for: input).isEmpty, input)

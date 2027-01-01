@@ -46,7 +46,7 @@ final class AiKanaNativeMozc {
             if let handle = self.handle, reading.utf8.count <= 2048 {
                 var buffer = [CChar](repeating: 0, count: 262144)
                 let bytes = buffer.withUnsafeMutableBufferPointer { storage in
-                    reading.withCString { input in
+                    reading.precomposedStringWithCanonicalMapping.withCString { input in
                         aikana_mozc_candidates(handle, input, storage.baseAddress, storage.count)
                     }
                 }
@@ -61,7 +61,7 @@ final class AiKanaNativeMozc {
                     guard self.isCurrent(requestToken), span.utf8.count <= 2048 else { return span }
                     var buffer = [CChar](repeating: 0, count: 65536)
                     let bytes = buffer.withUnsafeMutableBufferPointer { storage in
-                        span.withCString { aikana_mozc_candidates(handle, $0, storage.baseAddress, storage.count) }
+                        span.precomposedStringWithCanonicalMapping.withCString { aikana_mozc_candidates(handle, $0, storage.baseAddress, storage.count) }
                     }
                     guard bytes > 0 else { return span }
                     return buffer.withUnsafeBufferPointer {
