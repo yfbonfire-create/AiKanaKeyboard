@@ -18,3 +18,15 @@ The first dictionary candidates display immediately. A serial worker starts scor
 Phone latency and memory must be verified on physical devices. The host smoke tests verify actual model inference, not a fixture or simulated model.
 
 2.16 ranking policy: keep the native first choice stable, rerank only nearby existing candidates, and skip neural ranking when left context is empty. Explicit candidate selections remain above native/model ordering. Default confirmations no longer reinforce a possibly wrong first suggestion. Exact homonyms precede prefix completions.
+
+## 2.17 long Japanese/Latin sentences
+
+Weights remain the pinned, unmodified Zenz v3.2 xsmall model. This update strengthens candidate construction and bounded scoring; it is not model retraining.
+
+Japanese readings of familiar names and abbreviations (Wi-Fi, Android, Bluetooth, USB, etc.) are detected inside up to 512 characters of composition. Japanese surrounding spans are converted by Mozc and retained, including particles, punctuation, and the sentence end. A second set of candidates supports common English loanwords. Longest-match lookup avoids LINE inside おんらいん or SIM inside たのしむ. At most six complete spelling alternatives are kept.
+
+Zenz scoring now accepts up to 256 characters of reading and longer output candidates. Long readings use at most three existing candidates, a 1.8-second compute deadline, the original 512-token context/KV allocation, and explicit token-capacity checks. Larger inputs and timeouts keep the complete dictionary candidates. The native first choice and explicit user selections retain the 2.16 ranking protection. A long reading supplies enough context to score even at the start of a text field. No new network requests are introduced.
+
+Android long-sentence construction runs on one cancellable worker with a 1.5-second deadline; stale results cannot replace another composition. The 64-character automatic commit is removed. Exceeding the 512-character conversion budget never truncates or automatically commits input.
+
+`LatinSentenceTests.swift` tests matching and preservation with a stub and, in the Mac build, with the actual Mozc executable. The real Zenz smoke test includes readings longer than the former 192-byte C API limit. Phone latency and memory remain subject to physical-device testing.

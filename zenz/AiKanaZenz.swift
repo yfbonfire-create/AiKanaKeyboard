@@ -22,14 +22,16 @@ final class AiKanaZenz {
 
     func rank(reading: String, context: String, candidates: [String], changed: @escaping () -> Void) -> [String] {
         precondition(Thread.isMainThread)
-        guard Self.enabled, !memoryLimited, !context.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              reading.count >= 2, reading.count <= 48,
-              reading.unicodeScalars.allSatisfy({ (0x3041...0x3096).contains($0.value) || $0.value == 0x30FC }) else { return candidates }
+        let hasContext = !context.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        guard Self.enabled, !memoryLimited, hasContext || reading.count >= 12,
+              reading.count >= 2, reading.count <= 256,
+              reading.unicodeScalars.contains(where: { (0x3041...0x30FF).contains($0.value) }),
+              reading.unicodeScalars.allSatisfy({ !CharacterSet.controlCharacters.contains($0) && !(0xE000...0xF8FF).contains($0.value) }) else { return candidates }
         let kana = reading.applyingTransform(.hiraganaToKatakana, reverse: false) ?? reading
         var seen = Set<String>()
         let pool = Array(candidates.filter {
-            $0 != reading && $0 != kana && $0.utf8.count <= 192 && !$0.contains("\n") && seen.insert($0).inserted
-        }.prefix(8))
+            $0 != reading && $0 != kana && $0.utf8.count <= 1536 && !$0.contains("\n") && seen.insert($0).inserted
+        }.prefix(reading.count > 48 ? 3 : 8))
         guard pool.count >= 2 else { return candidates }
         let left = String(context.suffix(128))
         let key = reading + "\n" + left + "\n" + pool.joined(separator: "\n")
@@ -56,11 +58,11 @@ final class AiKanaZenz {
             }
             guard self.isCurrent(token) else { return }
             if let handle = self.handle {
-                var output = [CChar](repeating: 0, count: 8192)
+                var output = [CChar](repeating: 0, count: 16384)
                 let bytes = reading.withCString { r in left.withCString { c in
                     pool.joined(separator: "\n").withCString { values in
                         output.withUnsafeMutableBufferPointer { buffer in
-                            aikana_zenz_rank(handle, r, c, values, buffer.baseAddress, buffer.count, 1000)
+                            aikana_zenz_rank(handle, r, c, values, buffer.baseAddress, buffer.count, reading.count > 48 ? 1800 : 1000)
                         }
                     }
                 }}

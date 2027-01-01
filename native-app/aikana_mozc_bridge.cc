@@ -190,7 +190,7 @@ extern "C" size_t aikana_mozc_candidates(void* raw, const char* reading,
   last_error.clear();
   if (!raw || !reading || !output || capacity < 2) return 0;
   const size_t length = std::strlen(reading);
-  if (!length || length > 1024) return 0;
+  if (!length || length > 2048) return 0;
   auto* h = static_cast<Handle*>(raw);
   mozc::commands::Command command;
   if (!SetReading(h, reading, &command)) return 0;

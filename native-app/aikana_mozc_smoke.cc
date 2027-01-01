@@ -39,7 +39,7 @@ std::vector<std::string> Convert(void* engine, const std::string& reading) {
 }
 
 int main(int argc, char** argv) {
-  if (argc != 3) return 1;
+  if (argc != 3 && argc != 5) return 1;
   if (void* invalid = aikana_mozc_create("/not-a-real-dictionary", argv[2])) {
     aikana_mozc_destroy(invalid);
     std::cerr << "Invalid dictionary silently accepted\n";
@@ -47,6 +47,12 @@ int main(int argc, char** argv) {
   }
   void* engine = aikana_mozc_create(argv[1], argv[2]);
   if (!engine) { std::cerr << aikana_mozc_last_error() << '\n'; return 2; }
+  if (argc == 5 && std::string(argv[3]) == "convert") {
+    const auto values = Convert(engine, argv[4]);
+    std::cout << "AIKANA_TOP=" << values.front() << '\n';
+    aikana_mozc_destroy(engine);
+    return 0;
+  }
   const std::vector<std::pair<std::string, std::string>> cases = {
     {"きょう", "今日"}, {"かんじ", "漢字"}, {"にほんご", "日本語"},
     {"がっこう", "学校"}, {"きょう", "今日"}

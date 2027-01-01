@@ -729,6 +729,11 @@ enum AiKanaLatinCandidates {
             guard let reading = fields.first, fields.count > 1 else { continue }
             words[String(reading), default: []].append(contentsOf: fields.dropFirst().map(String.init))
         }
+        for (reading, spellings) in AiKanaLatinSentence.spellings {
+            for spelling in spellings where !(words[reading] ?? []).contains(spelling) {
+                words[reading, default: []].append(spelling)
+            }
+        }
         return words
     }()
 

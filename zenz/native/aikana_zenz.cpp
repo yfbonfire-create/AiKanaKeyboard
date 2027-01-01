@@ -59,7 +59,7 @@ extern "C" void *aikana_zenz_create(const char *path){
     auto mp=llama_model_default_params();mp.n_gpu_layers=0;mp.use_mmap=true;
     e->model=llama_model_load_from_file(path,mp);
     if(!e->model){error="Cannot load Zenz model";return nullptr;}
-    auto cp=llama_context_default_params();cp.n_ctx=512;cp.n_batch=256;cp.n_ubatch=64;
+    auto cp=llama_context_default_params();cp.n_ctx=512;cp.n_batch=512;cp.n_ubatch=64;
     cp.n_threads=2;cp.n_threads_batch=2;cp.no_perf=true;cp.offload_kqv=false;
     e->ctx=llama_init_from_model(e->model,cp);
     if(!e->ctx){error="Cannot initialize Zenz context";return nullptr;}
@@ -70,13 +70,14 @@ extern "C" void aikana_zenz_cancel(void *p){if(p)static_cast<Engine*>(p)->cancel
 extern "C" const char *aikana_zenz_error(){return error.c_str();}
 extern "C" size_t aikana_zenz_rank(void *p,const char *reading,const char *context,const char *candidates,char *out,size_t cap,int budget){
     error.clear();if(out&&cap)out[0]=0;
-    if(!p||!reading||!candidates||!out||cap<2||std::strlen(reading)>192||std::strlen(candidates)>8192)return 0;
+    if(!p||!reading||!candidates||!out||cap<2||std::strlen(reading)>768||std::strlen(candidates)>16384)return 0;
+    if(std::strstr(reading,"\xee\xb8")||std::strstr(candidates,"\xee\xb8"))return 0;
     Engine *e=static_cast<Engine*>(p);e->cancelled.store(false);e->deadline=Clock::now()+std::chrono::milliseconds(std::max(1,std::min(5000,budget)));
     std::vector<std::string> options;std::string all=candidates;
     size_t at=0;
     while(at<all.size()&&options.size()<8){size_t end=all.find('\n',at);if(end==std::string::npos)end=all.size();
         std::string item=all.substr(at,end-at);at=end+1;
-        if(!item.empty()&&item.size()<=192&&item.find('\r')==std::string::npos&&std::find(options.begin(),options.end(),item)==options.end())options.push_back(item);
+        if(!item.empty()&&item.size()<=1536&&item.find('\r')==std::string::npos&&std::find(options.begin(),options.end(),item)==options.end())options.push_back(item);
     }
     if(options.size()<2||!*reading)return 0;
     std::string prompt="\xee\xb8\x82"+context_suffix(context)+"\xee\xb8\x80"+katakana(reading)+"\xee\xb8\x81";
@@ -90,8 +91,9 @@ extern "C" size_t aikana_zenz_rank(void *p,const char *reading,const char *conte
     std::vector<std::pair<double,size_t>> scored;
     for(size_t i=0;i<options.size();i++){
         if(abort_eval(e)){error="Zenz budget exceeded";return 0;}
-        auto tokens=tokenize(e,options[i]);if(tokens.empty()||tokens.size()>64)return 0;
+        auto tokens=tokenize(e,options[i]);if(tokens.empty()||tokens.size()>192)return 0;
         tokens.push_back(llama_vocab_eos(llama_model_get_vocab(e->model)));
+        if(prefix.size()+tokens.size()>llama_n_ctx(e->ctx))return 0;
         llama_kv_cache_seq_rm(e->ctx,0,int(prefix.size()),-1);
         double score=logprob(first_logits.data(),vocab,tokens[0]);
         // Evaluate all candidate tokens once and gather per-position probabilities.

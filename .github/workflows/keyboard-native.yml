@@ -41,6 +41,8 @@ jobs:
           swiftc -parse-as-library -O input-editing/AiKanaKeyboardInteraction.swift input-editing/InteractionTests.swift -o /tmp/aikana-interaction-tests
           /tmp/aikana-interaction-tests | tee -a native-input-tests.log
           swiftc -frontend -parse .input-test/KeyboardExtension/KeyboardViewController.swift
+          swiftc -parse-as-library -O candidate-fix/AiKanaLatinSentence.swift candidate-fix/AiKanaLatinPhraseTerms.swift candidate-fix/LatinSentenceTests.swift -o /tmp/aikana-sentence-unit-tests
+          /tmp/aikana-sentence-unit-tests | tee -a native-input-tests.log
       - name: Install build tools
         run: |
           python3 -m venv .build-tools
@@ -107,7 +109,7 @@ jobs:
           (target/'NativeMozc/link-manifest.json').write_text(json.dumps({'link_flags': []}))
           PY
           .build-tools/bin/python .ui-validation/native-app/prepare_native_app.py
-          swiftc -parse-as-library -O .ui-validation/KeyboardExtension/AiKanaLatinCandidates.swift candidate-fix/LatinTests.swift -o /tmp/aikana-latin-tests
+          swiftc -parse-as-library -O .ui-validation/KeyboardExtension/AiKanaLatinCandidates.swift candidate-fix/AiKanaLatinSentence.swift candidate-fix/AiKanaLatinPhraseTerms.swift candidate-fix/LatinTests.swift -o /tmp/aikana-latin-tests
           /tmp/aikana-latin-tests 2>&1 | tee native-latin-tests.log
           python3 .ui-validation/input-editing/prepare_interaction_ui_tests.py
           python3 .ui-validation/input-editing/prepare_raw_commit_tests.py
@@ -167,6 +169,9 @@ jobs:
             "$RUNNER_TEMP/aikana-mozc-profile" 2>&1 | tee "$GITHUB_WORKSPACE/native-conversion-test.log"
           grep -q REAL_MOZC_CONVERSION_PASS "$GITHUB_WORKSPACE/native-conversion-test.log"
           grep -q REAL_MOZC_PREFIX_PREDICTION_PASS "$GITHUB_WORKSPACE/native-conversion-test.log"
+          swiftc -parse-as-library -O "$GITHUB_WORKSPACE/candidate-fix/AiKanaLatinSentence.swift" "$GITHUB_WORKSPACE/candidate-fix/AiKanaLatinPhraseTerms.swift" "$GITHUB_WORKSPACE/candidate-fix/LatinSentenceTests.swift" -o /tmp/aikana-sentence-native-tests
+          /tmp/aikana-sentence-native-tests "$GITHUB_WORKSPACE/mozc-native/src/bazel-bin/ios/aikana_native_smoke" "$GITHUB_WORKSPACE/NativeMozc/mozc.data" "$RUNNER_TEMP/aikana-mozc-profile" | tee "$GITHUB_WORKSPACE/native-sentence-tests.log"
+          grep -q REAL_MOZC_JAPANESE_LATIN_LONG_SENTENCE_PASS "$GITHUB_WORKSPACE/native-sentence-tests.log"
       - name: Compile complete iPhone arm64 engine
         run: |
           set -euo pipefail
@@ -227,7 +232,7 @@ jobs:
           cmp ZenzResources/zenz-v3.2-xsmall-q5.gguf "$EXT/zenz-v3.2-xsmall-q5.gguf"
           cmp ZenzResources/Zenz-NOTICE.txt "$EXT/Zenz-NOTICE.txt"
           test -f "$EXT/NOTICE.txt"
-          for resource in WordNet.sqlite SimplePPDB.sqlite JMnedict.sqlite Gazetteer.sqlite WordNet-License.txt; do
+          for resource in WordNet.sqlite SimplePPDB.sqlite JMnedict.sqlite Gazetteer.sqlite People.sqlite WordNet-License.txt; do
             cmp "RelatedDictionaries/$resource" "$EXT/$resource"
           done
           test -f "$EXT/build-info.json"
@@ -242,8 +247,8 @@ jobs:
           for folder, identifier in [(app, 'jp.aikana.keyboard.v2'), (ext, 'jp.aikana.keyboard.v2.extension')]:
               info = plistlib.loads((folder/'Info.plist').read_bytes())
               assert info['CFBundleIdentifier'] == identifier
-              assert info['CFBundleShortVersionString'] == '2.16.0'
-              assert info['CFBundleVersion'] == '31'
+              assert info['CFBundleShortVersionString'] == '2.17.0'
+              assert info['CFBundleVersion'] == '32'
           info = plistlib.loads((ext/'Info.plist').read_bytes())
           assert info['NSExtension']['NSExtensionAttributes']['RequestsOpenAccess'] is True
           info = json.loads((ext/'build-info.json').read_text())
@@ -268,13 +273,13 @@ jobs:
           PY
           mkdir -p dist/Payload
           cp -R "$APP" dist/Payload/
-          (cd dist && zip -qry AiKanaKeyboard-2.16.0-native-Mozc-unsigned.ipa Payload)
-          unzip -t dist/AiKanaKeyboard-2.16.0-native-Mozc-unsigned.ipa
+          (cd dist && zip -qry AiKanaKeyboard-2.17.0-native-Mozc-unsigned.ipa Payload)
+          unzip -t dist/AiKanaKeyboard-2.17.0-native-Mozc-unsigned.ipa
           shasum -a 256 dist/*.ipa > dist/SHA256SUMS.txt
       - name: Upload native IPA
         uses: actions/upload-artifact@v4
         with:
-          name: AiKanaKeyboard-2.16.0-native-Mozc-unsigned-IPA
+          name: AiKanaKeyboard-2.17.0-native-Mozc-unsigned-IPA
           path: |
             dist/*.ipa
             dist/SHA256SUMS.txt

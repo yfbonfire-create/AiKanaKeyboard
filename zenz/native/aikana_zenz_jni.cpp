@@ -10,7 +10,7 @@ extern "C" JNIEXPORT jlong JNICALL Java_jp_aikana_android_ZenzEngine_nativeCreat
 }
 extern "C" JNIEXPORT void JNICALL Java_jp_aikana_android_ZenzEngine_nativeDestroy(JNIEnv*,jclass,jlong h){aikana_zenz_destroy(reinterpret_cast<void*>(h));}
 extern "C" JNIEXPORT jbyteArray JNICALL Java_jp_aikana_android_ZenzEngine_nativeRank(JNIEnv *env,jclass,jlong h,jbyteArray reading,jbyteArray context,jbyteArray values){
- auto r=bytes(env,reading),c=bytes(env,context),v=bytes(env,values);char out[8192];
- size_t n=aikana_zenz_rank(reinterpret_cast<void*>(h),r.c_str(),c.c_str(),v.c_str(),out,sizeof(out),1000);
+ auto r=bytes(env,reading),c=bytes(env,context),v=bytes(env,values);char out[16384];
+ size_t n=aikana_zenz_rank(reinterpret_cast<void*>(h),r.c_str(),c.c_str(),v.c_str(),out,sizeof(out),r.size()>144?1800:1000);
  auto result=env->NewByteArray(jsize(n));if(n)env->SetByteArrayRegion(result,0,jsize(n),reinterpret_cast<jbyte*>(out));return result;
 }

@@ -43,7 +43,7 @@ final class AiKanaNativeMozc {
             let initializationError = self.initializeOnQueue()
             guard self.isCurrent(requestToken) else { return }
             var values: [String] = []
-            if let handle = self.handle, reading.utf8.count <= 1024 {
+            if let handle = self.handle, reading.utf8.count <= 2048 {
                 var buffer = [CChar](repeating: 0, count: 262144)
                 let bytes = buffer.withUnsafeMutableBufferPointer { storage in
                     reading.withCString { input in
@@ -55,6 +55,21 @@ final class AiKanaNativeMozc {
                         String(cString: storage.baseAddress!).split(separator: "\n").map(String.init)
                     }
                 }
+            }
+            if let handle = self.handle, self.isCurrent(requestToken) {
+                let mixed = AiKanaLatinSentence.candidates(for: reading) { span in
+                    guard self.isCurrent(requestToken), span.utf8.count <= 2048 else { return span }
+                    var buffer = [CChar](repeating: 0, count: 65536)
+                    let bytes = buffer.withUnsafeMutableBufferPointer { storage in
+                        span.withCString { aikana_mozc_candidates(handle, $0, storage.baseAddress, storage.count) }
+                    }
+                    guard bytes > 0 else { return span }
+                    return buffer.withUnsafeBufferPointer {
+                        String(cString: $0.baseAddress!).split(separator: "\n").first.map(String.init) ?? span
+                    }
+                }
+                var seen = Set<String>()
+                values = (Array(values.prefix(1)) + mixed + values).filter { seen.insert($0).inserted }
             }
             let succeeded = self.handle != nil
             let result = values

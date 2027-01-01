@@ -12,7 +12,7 @@ def once(s, old, new, label):
 
 def apply(root: Path):
     source = Path(__file__).resolve().parent
-    for name in ['AiKanaLatinCandidates.swift', 'AiKanaWordPrediction.swift', 'AiKanaCandidateRanking.swift']:
+    for name in ['AiKanaLatinCandidates.swift', 'AiKanaWordPrediction.swift', 'AiKanaCandidateRanking.swift', 'AiKanaLatinSentence.swift', 'AiKanaLatinPhraseTerms.swift']:
         shutil.copyfile(source/name, root/'KeyboardExtension'/name)
     path = root/'KeyboardExtension/KeyboardViewController.swift'
     s = path.read_text()
