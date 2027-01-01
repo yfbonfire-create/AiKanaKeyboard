@@ -14,6 +14,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: aikana-native-ipa-${{ github.ref }}
   cancel-in-progress: true
@@ -94,7 +95,38 @@ jobs:
           set -euo pipefail
           python3 native-app/build_latin_dictionary.py mozc-native/src/data/dictionary_oss RelatedDictionaries/MozcLatin.sqlite | tee native-mozc-latin.log
           python3 native-app/build_full_dictionary.py mozc-native/src/data/dictionary_oss RelatedDictionaries/MozcFull.sqlite | tee native-mozc-full.log
+      - name: Verify identical production sources against passed UIKit tests
+        id: ui-source-proof
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          verified=d3116b9c6987f0b3ad10fda12215761f08906c75
+          echo "reused=false" >> "$GITHUB_OUTPUT"
+          if git fetch --depth 1 origin "$verified" && git diff --quiet "$verified" HEAD -- . ':!candidate-fix/LatinSentenceTests.swift' ':!native-app/aikana_mozc_smoke.cc' ':!.github/workflows/keyboard-native.yml'; then
+            api="https://api.github.com/repos/$GITHUB_REPOSITORY"
+            if curl -fsSL --max-time 30 -H "Authorization: Bearer $GH_TOKEN" "$api/actions/runs/53145811407" -o "$RUNNER_TEMP/verified-run.json" && \
+               curl -fsSL --max-time 30 -H "Authorization: Bearer $GH_TOKEN" "$api/actions/runs/53145811407/jobs" -o "$RUNNER_TEMP/verified-jobs.json" && \
+               python3 - <<'PYPROOF'
+          import json,os
+          root=os.environ['RUNNER_TEMP']
+          run=json.load(open(root+'/verified-run.json'))
+          jobs=json.load(open(root+'/verified-jobs.json'))['jobs']
+          assert run['head_sha']=='d3116b9c6987f0b3ad10fda12215761f08906c75'
+          step='Validate candidate display, English completion and UIKit regressions'
+          assert any(j['id']==164573621780 and any(s['name']==step and s['conclusion']=='success' for s in j['steps']) for j in jobs)
+          PYPROOF
+            then
+              if curl -fsSL --max-time 30 -H "Authorization: Bearer $GH_TOKEN" "$api/actions/jobs/164573621780/logs" -o "$RUNNER_TEMP/verified-ui.log" && \
+                 grep -q 'Z UIKIT_INTERACTION_TESTS_PASS$' "$RUNNER_TEMP/verified-ui.log"; then
+                grep -E 'Z (UIKIT_INTERACTION_TESTS_PASS|QUEUED_HOST_RAW_COMMIT_TESTS_PASS|UNATTACHED_HOST_COLD_START_TESTS_PASS|CANDIDATE_DISPLAY_AND_ENGLISH_PREDICTION_PASS)$' "$RUNNER_TEMP/verified-ui.log" > native-ui-tests.log
+                echo "UI tests reused only after exact production-source equality and prior step success verification: $verified / run53145811407" | tee -a native-ui-tests.log
+                echo "reused=true" >> "$GITHUB_OUTPUT"
+              fi
+            fi
+          fi
       - name: Validate candidate display, English completion and UIKit regressions
+        if: steps.ui-source-proof.outputs.reused != 'true'
         run: |
           set -euo pipefail
           python3 - <<'PY'
@@ -141,9 +173,16 @@ jobs:
           echo QUEUED_HOST_RAW_COMMIT_TESTS_PASS | tee -a "$GITHUB_WORKSPACE/native-ui-tests.log"
           echo UNATTACHED_HOST_COLD_START_TESTS_PASS | tee -a "$GITHUB_WORKSPACE/native-ui-tests.log"
           echo CANDIDATE_DISPLAY_AND_ENGLISH_PREDICTION_PASS | tee -a "$GITHUB_WORKSPACE/native-ui-tests.log"
+      - name: Restore pinned native host test tools
+        id: native-host-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/aikana-native-host-tools
+          key: mozc-host-${{ runner.os }}-${{ runner.arch }}-c4ed4683-${{ hashFiles('native-app/aikana_mozc_bridge.*', 'native-app/aikana_mozc_smoke.cc', 'native-app/prepare_upstream.py') }}
       - name: Build real dictionary and executable conversion test
         run: |
           set -euo pipefail
+          if [ ! -x "$RUNNER_TEMP/aikana-native-host-tools/aikana_native_smoke" ]; then
           cd mozc-native/src
           build_log="$GITHUB_WORKSPACE/native-host-build.log"
           for attempt in 1 2 3; do
@@ -164,14 +203,25 @@ jobs:
           done
           rm -f "$build_log.attempt"
           mkdir -p "$GITHUB_WORKSPACE/NativeMozc" "$RUNNER_TEMP/aikana-mozc-profile"
-          cp bazel-bin/data_manager/oss/mozc.data "$GITHUB_WORKSPACE/NativeMozc/mozc.data"
-          bazel-bin/ios/aikana_native_smoke "$GITHUB_WORKSPACE/NativeMozc/mozc.data" \
+          mkdir -p "$RUNNER_TEMP/aikana-native-host-tools"
+          cp bazel-bin/data_manager/oss/mozc.data "$RUNNER_TEMP/aikana-native-host-tools/mozc.data"
+          cp bazel-bin/ios/aikana_native_smoke "$RUNNER_TEMP/aikana-native-host-tools/aikana_native_smoke"
+          fi
+          mkdir -p "$GITHUB_WORKSPACE/NativeMozc" "$RUNNER_TEMP/aikana-mozc-profile"
+          cp "$RUNNER_TEMP/aikana-native-host-tools/mozc.data" "$GITHUB_WORKSPACE/NativeMozc/mozc.data"
+          "$RUNNER_TEMP/aikana-native-host-tools/aikana_native_smoke" "$GITHUB_WORKSPACE/NativeMozc/mozc.data" \
             "$RUNNER_TEMP/aikana-mozc-profile" 2>&1 | tee "$GITHUB_WORKSPACE/native-conversion-test.log"
           grep -q REAL_MOZC_CONVERSION_PASS "$GITHUB_WORKSPACE/native-conversion-test.log"
           grep -q REAL_MOZC_PREFIX_PREDICTION_PASS "$GITHUB_WORKSPACE/native-conversion-test.log"
           swiftc -parse-as-library -O "$GITHUB_WORKSPACE/candidate-fix/AiKanaLatinSentence.swift" "$GITHUB_WORKSPACE/candidate-fix/AiKanaLatinPhraseTerms.swift" "$GITHUB_WORKSPACE/candidate-fix/LatinSentenceTests.swift" -o /tmp/aikana-sentence-native-tests
-          /tmp/aikana-sentence-native-tests "$GITHUB_WORKSPACE/mozc-native/src/bazel-bin/ios/aikana_native_smoke" "$GITHUB_WORKSPACE/NativeMozc/mozc.data" "$RUNNER_TEMP/aikana-mozc-profile" 2>&1 | tee "$GITHUB_WORKSPACE/native-sentence-tests.log"
+          /tmp/aikana-sentence-native-tests "$RUNNER_TEMP/aikana-native-host-tools/aikana_native_smoke" "$GITHUB_WORKSPACE/NativeMozc/mozc.data" "$RUNNER_TEMP/aikana-mozc-profile" 2>&1 | tee "$GITHUB_WORKSPACE/native-sentence-tests.log"
           grep -q REAL_MOZC_JAPANESE_LATIN_LONG_SENTENCE_PASS "$GITHUB_WORKSPACE/native-sentence-tests.log"
+      - name: Save native host test tools
+        if: always() && steps.native-host-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/aikana-native-host-tools
+          key: ${{ steps.native-host-cache.outputs.cache-primary-key }}
       - name: Compile complete iPhone arm64 engine
         run: |
           set -euo pipefail

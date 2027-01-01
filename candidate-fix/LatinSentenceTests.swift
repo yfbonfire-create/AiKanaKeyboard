@@ -7,7 +7,11 @@ import Foundation
             if real {
                 let process = Process(), output = Pipe()
                 process.executableURL = URL(fileURLWithPath: CommandLine.arguments[1])
-                process.arguments = [CommandLine.arguments[2], CommandLine.arguments[3], "convert", reading]
+                // Process.arguments may use filesystem Unicode normalization on
+                // Darwin. Transport exact UTF-8 bytes as ASCII, as withCString
+                // does in the production adapter.
+                let hex = reading.utf8.map { String(format: "%02x", $0) }.joined()
+                process.arguments = [CommandLine.arguments[2], CommandLine.arguments[3], "convert-utf8-hex", hex]
                 process.standardOutput = output
                 process.standardError = FileHandle.nullDevice
                 do { try process.run() } catch { fatalError("Native conversion could not start: \(error)") }
@@ -22,6 +26,7 @@ import Foundation
                     precondition(reading.count > 100, "Native conversion failed for a short span")
                     return reading
                 }
+                precondition(lines.contains(where: { String($0) == "AIKANA_INPUT_HEX=" + hex }), "Native test transport changed reading bytes")
                 return String(top.dropFirst(11))
             }
             let words = ["のせってい": "の設定", "せっていをかえる": "設定を変える", "の": "の",

@@ -47,8 +47,21 @@ int main(int argc, char** argv) {
   }
   void* engine = aikana_mozc_create(argv[1], argv[2]);
   if (!engine) { std::cerr << aikana_mozc_last_error() << '\n'; return 2; }
-  if (argc == 5 && std::string(argv[3]) == "convert") {
-    const auto values = Convert(engine, argv[4]);
+  if (argc == 5 && (std::string(argv[3]) == "convert" || std::string(argv[3]) == "convert-utf8-hex")) {
+    std::string reading = argv[4];
+    if (std::string(argv[3]) == "convert-utf8-hex") {
+      const std::string hex = reading;
+      if (hex.empty() || hex.size() > 4096 || hex.size() % 2) return 12;
+      auto digit = [](char c) -> int { if (c >= '0' && c <= '9') return c-'0'; if (c >= 'a' && c <= 'f') return c-'a'+10; return -1; };
+      reading.clear();
+      for (size_t i = 0; i < hex.size(); i += 2) {
+        const int high = digit(hex[i]), low = digit(hex[i+1]);
+        if (high < 0 || low < 0 || (high == 0 && low == 0)) return 12;
+        reading.push_back(static_cast<char>(high * 16 + low));
+      }
+      std::cout << "AIKANA_INPUT_HEX=" << hex << '\n';
+    }
+    const auto values = Convert(engine, reading);
     std::cout << "AIKANA_TOP=" << values.front() << '\n';
     aikana_mozc_destroy(engine);
     return 0;
