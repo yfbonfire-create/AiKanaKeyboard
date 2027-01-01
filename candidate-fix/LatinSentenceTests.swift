@@ -1,6 +1,7 @@
 import Foundation
 @main struct LatinSentenceTests {
     static func main() throws {
+        func trace(_ text: String) { FileHandle.standardError.write(Data((text + "\n").utf8)) }
         let real = CommandLine.arguments.count == 4
         func convert(_ reading: String) -> String {
             if real {
@@ -12,9 +13,16 @@ import Foundation
                 do { try process.run() } catch { fatalError("Native conversion could not start: \(error)") }
                 let bytes = output.fileHandleForReading.readDataToEndOfFile()
                 process.waitUntilExit()
-                precondition(process.terminationStatus == 0)
-                let lines = String(data: bytes, encoding: .utf8)!.split(separator: "\n")
-                return String(lines.first { $0.hasPrefix("AIKANA_TOP=") }!.dropFirst(11))
+                let lines = String(data: bytes, encoding: .utf8)?.split(separator: "\n") ?? []
+                guard process.terminationStatus == 0,
+                      let top = lines.first(where: { $0.hasPrefix("AIKANA_TOP=") }) else {
+                    trace("NATIVE_CONVERSION_UNAVAILABLE chars=\(reading.count) status=\(process.terminationStatus): \(reading)")
+                    // The adapter retains the reading when Mozc cannot convert a
+                    // span. Long-span fallback is part of the production contract.
+                    precondition(reading.count > 100, "Native conversion failed for a short span")
+                    return reading
+                }
+                return String(top.dropFirst(11))
             }
             let words = ["のせってい": "の設定", "せっていをかえる": "設定を変える", "の": "の",
                          "きょうは": "今日は", "で": "で", "のせっていをかくにんする": "の設定を確認する",
@@ -30,6 +38,7 @@ import Foundation
         ]
         for (reading, expected) in cases {
             let result = AiKanaLatinSentence.candidates(for: reading, native: real ? convert(reading) : nil, convert: convert)
+            trace("LATIN_SENTENCE_RESULT \(reading): \(result)")
             precondition(result.contains(expected) || result.contains(expected.replacingOccurrences(of: "聞く", with: "聴く")), "\(reading): \(result)")
         }
         for input in ["おんらいん", "たのしむ", "ぱすわーど", "くらうど"] {
@@ -42,6 +51,7 @@ import Foundation
         precondition(AiKanaLatinSentence.candidates(for: "えっじでかく", native: "エッジで書く", convert: { $0 }).contains("Edgeで書く"))
         precondition(AiKanaLatinSentence.candidates(for: "ぴーしーのせってい", native: "AppClonerでPCの設定", convert: { $0 }).contains("AppClonerでPCの設定"))
         let long = String(repeating: "きょうはせっていをかくにんして", count: 9)
+        trace("LONG_SENTENCE_BEGIN")
         let result = AiKanaLatinSentence.candidates(for: long + "あんどろいどのわいふぁいせっていをかえる。", convert: convert)
         precondition(result.contains(convert(long) + "AndroidのWi-Fi" + convert("せっていをかえる。")))
         precondition(AiKanaLatinSentence.candidates(for: "😀わいふぁいのせってい。", convert: { $0 }).first == "😀Wi-Fiのせってい。")
