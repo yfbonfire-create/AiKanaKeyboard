@@ -10,6 +10,20 @@ struct KanaModifierChoices {
     static func make(for source: String?, voiced: [String: String],
                      semiVoiced: [String: String], small: [String: String]) -> Self {
         guard let source else { return symbols }
+        // Include ヴ and katakana variants even when callers provide only the
+        // original hiragana map. Preserve the script of the source character.
+        var voiced = voiced, semiVoiced = semiVoiced, small = small
+        voiced["う"] = "ゔ"
+        func katakanaMap(_ map: [String: String]) -> [String: String] {
+            Dictionary(uniqueKeysWithValues: map.map {
+                ($0.key.applyingTransform(.hiraganaToKatakana, reverse: false) ?? $0.key,
+                 $0.value.applyingTransform(.hiraganaToKatakana, reverse: false) ?? $0.value)
+            })
+        }
+        voiced.merge(katakanaMap(voiced), uniquingKeysWith: { first, _ in first })
+        semiVoiced.merge(katakanaMap(semiVoiced), uniquingKeysWith: { first, _ in first })
+        small.merge(katakanaMap(small), uniquingKeysWith: { first, _ in first })
+        for (base, value) in [("ワ", "ヷ"), ("ヰ", "ヸ"), ("ヱ", "ヹ"), ("ヲ", "ヺ")] { voiced[base] = value }
         let base = voiced.first(where: { $0.value == source })?.key
             ?? semiVoiced.first(where: { $0.value == source })?.key
             ?? small.first(where: { $0.value == source })?.key
@@ -32,3 +46,4 @@ struct KanaModifierChoices {
         Self(title: "@", options: ["@", "[", "\"", "(", ""], source: nil)
     }
 }
+

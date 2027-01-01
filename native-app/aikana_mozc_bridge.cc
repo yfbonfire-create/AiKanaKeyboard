@@ -216,7 +216,9 @@ extern "C" size_t aikana_mozc_candidates(void* raw, const char* reading,
   std::unordered_set<std::string> seen;
   // Confirm still defaults to the best exact conversion. Continuations remain
   // easy to tap near the front, rather than being starved by hundreds of homonyms.
-  if (!exact.empty()) Append(exact.front(), &values, &seen);
+  // Exact alternatives come first. Prefixes must not displace common homonyms.
+  for (size_t i = 0; i < std::min<size_t>(8, exact.size()); ++i)
+    Append(exact[i], &values, &seen);
   for (size_t i = 0; i < std::min<size_t>(8, completions.size()); ++i)
     Append(completions[i], &values, &seen);
   for (size_t i = 0; i < std::min<size_t>(6, predicted.size()); ++i)
@@ -236,3 +238,4 @@ extern "C" size_t aikana_mozc_candidates(void* raw, const char* reading,
   output[written] = '\0';
   return written;
 }
+

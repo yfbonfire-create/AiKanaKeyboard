@@ -91,6 +91,23 @@ enum AiKanaRelatedDictionary {
         """
     private static let names = Index(resource: "JMnedict", query: nameQuery)
     private static let geography = Index(resource: "Gazetteer", query: nameQuery)
+    private static let people = Index(resource: "People", query: """
+        SELECT word FROM names WHERE reading=?1 ORDER BY tier, cost, word LIMIT ?2
+        """)
+    private static let peoplePrefix = Index(resource: "People", query: """
+        SELECT word FROM names WHERE reading>?1 AND reading<?1||char(1114111)
+        ORDER BY tier, cost, length(reading), word LIMIT ?2
+        """)
+
+    static func personNames(for input: String) -> [String] {
+        guard let key = kanaReading(input), key.count >= 2 else { return [] }
+        return people?.lookup(key, limit: 80) ?? []
+    }
+
+    static func personPredictions(for input: String) -> [String] {
+        guard let key = kanaReading(input), (3...24).contains(key.count) else { return [] }
+        return peoplePrefix?.lookup(key, limit: 8) ?? []
+    }
 
     private static func kanaReading(_ input: String) -> String? {
         guard !input.isEmpty, input.count <= 64 else { return nil }
@@ -209,3 +226,4 @@ enum AiKanaRelatedDictionary {
         return results
     }
 }
+

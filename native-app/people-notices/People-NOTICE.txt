@@ -1,0 +1,7 @@
+AiKana People dictionary: derived reading/spelling index.
+Source: SudachiDict 20261015 core_lex and notcore_lex, https://github.com/WorksApplications/SudachiDict
+Copyright (c) 2017-2023 Works Applications Co., Ltd.
+Apache License 2.0. Includes UniDic and NEologd resources; see Sudachi-LEGAL.txt and Sudachi-LICENSE.txt.
+Modification: extract entries tagged 固有名詞/人名, normalize readings to hiragana, deduplicate and index in SQLite. No Sudachi engine is included.
+Core archive SHA-256: e9ac06222f0ce401a0fef9b129e61e93d59e3ff395a1b037f498962ee5b8ad8b
+Notcore archive SHA-256: 16072d75abe6a048947aacbcecfe1ab65a200965a9f1ddb7ceab366348fa21f2

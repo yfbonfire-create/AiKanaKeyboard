@@ -22,7 +22,8 @@ final class AiKanaZenz {
 
     func rank(reading: String, context: String, candidates: [String], changed: @escaping () -> Void) -> [String] {
         precondition(Thread.isMainThread)
-        guard Self.enabled, !memoryLimited, reading.count >= 2, reading.count <= 48,
+        guard Self.enabled, !memoryLimited, !context.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              reading.count >= 2, reading.count <= 48,
               reading.unicodeScalars.allSatisfy({ (0x3041...0x3096).contains($0.value) || $0.value == 0x30FC }) else { return candidates }
         let kana = reading.applyingTransform(.hiraganaToKatakana, reverse: false) ?? reading
         var seen = Set<String>()
@@ -33,9 +34,7 @@ final class AiKanaZenz {
         let left = String(context.suffix(128))
         let key = reading + "\n" + left + "\n" + pool.joined(separator: "\n")
         if key == cachedKey {
-            let allowed = Set(candidates)
-            var seen = Set<String>()
-            return (cached.filter { allowed.contains($0) } + candidates).filter { seen.insert($0).inserted }
+            return AiKanaCandidateRanking.contextual(base: candidates, ranked: cached)
         }
         guard requested != key else { return candidates }
         cancel()

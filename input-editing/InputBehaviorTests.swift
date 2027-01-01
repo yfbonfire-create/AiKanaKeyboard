@@ -47,6 +47,23 @@ struct InputBehaviorTests {
         precondition(ha.source == "は" && ha.options[1] == "ば" && ha.options[3] == "ぱ")
         let a = KanaModifierChoices.make(for: "あ", voiced: voiced, semiVoiced: semi, small: small)
         precondition(a.options[2] == "ぁ")
+        for (source, expected) in [("う", "ゔ"), ("ウ", "ヴ"), ("カ", "ガ"), ("ワ", "ヷ")] {
+            let options = KanaModifierChoices.make(for: source, voiced: voiced, semiVoiced: semi, small: small)
+            precondition(options.options[1] == expected)
+        }
+        for source in ["（", "(", "[", "「", "【"] {
+            let choices = AiKanaInputBehavior.bracketCandidates(for: source)
+            precondition(choices.first == source && choices.contains("『") && choices.contains("〈"))
+            precondition(choices.allSatisfy { $0.count == 1 })
+        }
+        for source in ["）", ")", "]", "」", "】"] {
+            let choices = AiKanaInputBehavior.bracketCandidates(for: source)
+            precondition(choices.first == source && choices.contains("』") && choices.contains("〉"))
+            precondition(choices.allSatisfy { $0.count == 1 })
+        }
+        precondition(AiKanaInputBehavior.bracketCandidates(for: "[]").contains("【】"))
+        precondition(AiKanaInputBehavior.bracketCandidates(for: "あ").isEmpty)
         print("INPUT_EDITING_RULES_PASS: pairs, inner caret, literal confirmation, raw-input labels and kana modifiers")
     }
 }
+

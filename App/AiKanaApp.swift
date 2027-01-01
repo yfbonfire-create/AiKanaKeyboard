@@ -178,6 +178,9 @@ struct ContentView: View {
                             Text("Creative Commons Attribution-ShareAlike。原資料から表記とスコアを索引化。")
                         }
                         Section("人名・地名") {
+                            Text("人名拡張：SudachiDict 20261015。Works Applications Co., Ltd.。Apache License 2.0。人名の読み・表記を抽出した索引を使用。")
+                            Link("SudachiDict・ライセンス・出典",
+                                 destination: URL(string: "https://github.com/WorksApplications/SudachiDict")!)
                             Text("JMnedict © Electronic Dictionary Research and Development Group。読みと表記を抽出・正規化した派生辞書は CC BY-SA 4.0。")
                             Link("JMnedictの資料",
                                  destination: URL(string: "https://www.edrdg.org/pub/Nihongo/enamdict_doc.html")!)
@@ -222,3 +225,4 @@ struct ContentView: View {
         PhraseStore.save(phrases)
     }
 }
+

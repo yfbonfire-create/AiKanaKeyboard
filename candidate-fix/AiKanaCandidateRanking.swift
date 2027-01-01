@@ -1,6 +1,32 @@
 import Foundation
 
 enum AiKanaCandidateRanking {
+    /// Keep exact/native conversions ahead of broad dictionary completions.
+    /// Full-name matches stay visible without promoting short ambiguous names.
+    static func combine(reading: String, native: [String], exact: [String],
+                        names: [String], predictions: [String]) -> [String] {
+        let front = reading.count >= 5
+            ? Array(native.prefix(1)) + Array(names.prefix(8)) + Array(native.dropFirst().prefix(7))
+            : Array(native.prefix(8))
+        var seen = Set<String>()
+        let groups = [front, Array(exact.prefix(8)), Array(names.prefix(12)),
+            Array(predictions.prefix(8)), native, exact, names, predictions]
+        var result: [String] = []
+        for group in groups {
+            for word in group where !word.isEmpty && seen.insert(word).inserted { result.append(word) }
+        }
+        return result
+    }
+
+    /// Model likelihood alone is not a calibrated replacement for the native
+    /// top choice. Keep slot zero and constrain changes to its nearby choices.
+    static func contextual(base: [String], ranked: [String]) -> [String] {
+        guard let first = base.first else { return [] }
+        let allowed = Set(base.prefix(8))
+        var seen = Set<String>()
+        return ([first] + ranked.filter { allowed.contains($0) } + base)
+            .filter { seen.insert($0).inserted }
+    }
     static func rank(reading: String, candidates: [String], learned: [String: [String: Int]],
                      preserveLiteral: Bool = false) -> [String] {
         let scores = learned[reading] ?? [:]
@@ -23,3 +49,4 @@ enum AiKanaCandidateRanking {
         }
     }
 }
+

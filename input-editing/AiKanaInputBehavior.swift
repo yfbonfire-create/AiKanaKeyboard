@@ -33,11 +33,22 @@ enum AiKanaInputBehavior {
         return nil
     }
 
-    static func bracketCandidates(for pair: String) -> [String] {
-        guard pair == "()" else { return [] }
-        return ["()", "（）", "「」", "『』", "【】", "〔〕", "［］", "[]",
+    static func bracketCandidates(for input: String) -> [String] {
+        let pairs = ["()", "（）", "「」", "『』", "【】", "〔〕", "［］", "[]",
                 "｛｝", "{}", "〈〉", "《》", "＜＞", "<>", "〖〗", "〘〙", "〚〛",
                 "“”", "‘’", "\"\"", "''"]
+        var choices: [String] = []
+        if pairs.contains(input) { choices = pairs }
+        else if input.count == 1 {
+            if pairs.contains(where: { String($0.first!) == input }) {
+                choices = pairs.map { String($0.first!) }
+            } else if pairs.contains(where: { String($0.last!) == input }) {
+                choices = pairs.map { String($0.last!) }
+            }
+        }
+        guard !choices.isEmpty else { return [] }
+        var seen = Set<String>()
+        return ([input] + choices).filter { seen.insert($0).inserted }
     }
 
     /// Punctuation and other stand-alone symbols must not be sent to conversion
@@ -48,3 +59,4 @@ enum AiKanaInputBehavior {
         return text.unicodeScalars.allSatisfy { !meaningful.contains($0) }
     }
 }
+

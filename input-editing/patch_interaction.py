@@ -190,7 +190,7 @@ def apply(root: Path):
           }
           let options = candidates()
           let selected = options.indices.contains(candidateIndex) ? options[candidateIndex] : composingText
-          finishComposition(with: selected, learn: true)
+          finishComposition(with: selected, learn: candidateIndex > 0)
       }''')
     # No keystroke, confirmation or delete should destroy a tracked UIButton.
     # Rebuild only for actual mode/panel changes, not when text is appended.
@@ -252,7 +252,7 @@ def apply(root: Path):
 
       private func insertModifierSymbol(_ symbol: String) {
           guard !symbol.isEmpty else { return }
-          if symbol == "()" {
+          if symbol.count == 2 && !AiKanaInputBehavior.bracketCandidates(for: symbol).isEmpty {
               beginBracketPair(symbol)
               return
           }
@@ -295,3 +295,4 @@ def apply(root: Path):
 if __name__ == '__main__':
     import sys
     apply(Path(sys.argv[1]).resolve())
+

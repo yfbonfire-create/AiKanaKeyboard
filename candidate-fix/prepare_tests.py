@@ -115,7 +115,7 @@ final class CandidateFixUITests: XCTestCase {
         XCTAssertEqual(h.proxy.textView.text, "カナカナ")
         let learned = UserDefaults.standard.dictionary(forKey: "AiKana.conversionLearning.v1")
         let counts = learned?["かな"] as? [String: Int]
-        XCTAssertEqual(counts?["カナ"], 2)
+        XCTAssertEqual(counts?["カナ"], 1)
     }
 
     func testLearnedChoicesSurviveMissingDictionaryEntry() {
@@ -127,6 +127,47 @@ final class CandidateFixUITests: XCTestCase {
         let english = AiKanaCandidateRanking.rank(reading: "hel",
             candidates: ["hel", "hello"], learned: ["hel": ["hello": 10]], preserveLiteral: true)
         XCTAssertEqual(english.first, "hel")
+    }
+
+    func testContextRankingProtectsNativeTopAndCannotPromoteLongTail() {
+        let base = ["橋", "箸", "端", "はし", "ハシ", "土師", "櫨", "嘴", "レアな補完"]
+        let ranked = AiKanaCandidateRanking.contextual(base: base, ranked: ["レアな補完", "箸", "不正な候補", "箸"])
+        XCTAssertEqual(ranked.first, "橋")
+        XCTAssertEqual(ranked[1], "箸")
+        XCTAssertEqual(ranked.last, "レアな補完")
+        XCTAssertEqual(Set(ranked), Set(base))
+    }
+    func testUAcceptsDakutenAndRawCommitResetsModifier() {
+        let h = Harness()
+        h.flick(h.key("あ"), CGPoint(x: 0, y: -40))
+        XCTAssertEqual(h.proxy.textView.text, "う")
+        h.flick(h.control("kanaModifier"), CGPoint(x: -40, y: 0))
+        XCTAssertEqual(h.proxy.textView.text, "ゔ")
+        h.tap(h.control("inputSpace"))
+        XCTAssertEqual(h.control("kanaModifier").currentTitle, "@")
+    }
+    func testYaSingleBracketsOfferMatchingSideAndReplaceWithoutPairing() {
+        for (delta, input, expected) in [(CGPoint(x: -40, y: 0), "（", "【"),
+                                        (CGPoint(x: 40, y: 0), "）", "】")] {
+            let h = Harness()
+            h.flick(h.key("や"), delta)
+            XCTAssertEqual(h.proxy.textView.text, input)
+            choose(h, expected)
+            XCTAssertEqual(h.proxy.textView.text, expected)
+            XCTAssertNil(h.proxy.textView.markedTextRange)
+            XCTAssertEqual(h.proxy.textView.selectedRange.location, 1)
+        }
+    }
+    func testFullNameDictionaryIncludesPublicFiguresAndKeepsNamesBelowNativeTop() {
+        for (reading, word) in [("めぐろれん", "目黒蓮"), ("いまだみお", "今田美桜"),
+                                ("おおたにしょうへい", "大谷翔平"), ("ほしのげん", "星野源")] {
+            let names = AiKanaRelatedDictionary.personNames(for: reading)
+            XCTAssertTrue(names.contains(word), reading)
+            let combined = AiKanaCandidateRanking.combine(reading: reading, native: ["通常変換"],
+                exact: [], names: names, predictions: ["長い予測候補"])
+            XCTAssertEqual(combined.first, "通常変換")
+            XCTAssertLessThan(combined.firstIndex(of: word)!, combined.firstIndex(of: "長い予測候補")!)
+        }
     }
 
     func testEnglishAdjacentTranspositionCorrection() {
@@ -306,3 +347,4 @@ project = json.loads(path.read_text())
 project['targets']['AiKanaInteractionTests']['sources'].append({'path': '.ui-harness/CandidateFixUITests.swift'})
 path.write_text(json.dumps(project, indent=2))
 print('CANDIDATE_FIX_TESTS_PREPARED: compact and expanded candidate UI, English and kana prefix completion')
+

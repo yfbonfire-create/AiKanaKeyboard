@@ -790,7 +790,8 @@ enum AiKanaLatinCandidates {
         guard !spellings.isEmpty || !predictions.isEmpty else { return local }
         var seen = Set<String>()
         // Do not auto-select an English spelling: preserve the first Mozc choice.
-        return (Array(local.prefix(1)) + spellings + Array(local.dropFirst()) + predictions)
+        return (Array(local.prefix(8)) + spellings + Array(local.dropFirst(8)) + predictions)
             .filter { !$0.isEmpty && seen.insert($0).inserted }
     }
 }
+

@@ -9,7 +9,8 @@ struct TypeAheadTests {
                        "おはよう": ["お早う": 3]]
         let values = AiKanaTypeAhead.merge(reading: "ありが", native: ["ありが", "有難う", "ありがとう"], learned: learned)
         precondition(values.first == "ありが")
-        precondition(values[1] == "ありがとうございます")
+        precondition(values[1] == "有難う")
+        precondition(values[3] == "ありがとうございます")
         precondition(values.contains("ありがとう"))
         precondition(!values.contains("宜しく"))
         precondition(Set(values).count == values.count)
@@ -20,3 +21,4 @@ struct TypeAheadTests {
         print("TYPE_AHEAD_RULES_PASS: learned prefixes, native top candidate, deduplication and limits")
     }
 }
+

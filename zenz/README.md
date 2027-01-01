@@ -16,3 +16,5 @@ The first dictionary candidates display immediately. A serial worker starts scor
 `python3 zenz/prepare.py host` fetches the pinned model/backend, builds the CPU scorer and tests real context-dependent ranking (`箸` with food context, `橋` with river context), time budget and output buffer fallback. `python3 zenz/prepare.py ios` builds the arm64 static library for the keyboard extension. The model and library are prepared by the existing native iPhone workflow.
 
 Phone latency and memory must be verified on physical devices. The host smoke tests verify actual model inference, not a fixture or simulated model.
+
+2.16 ranking policy: keep the native first choice stable, rerank only nearby existing candidates, and skip neural ranking when left context is empty. Explicit candidate selections remain above native/model ordering. Default confirmations no longer reinforce a possibly wrong first suggestion. Exact homonyms precede prefix completions.

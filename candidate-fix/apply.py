@@ -39,12 +39,16 @@ def apply(root: Path):
                               if mode == .japanese && kana[key] != nil { appendKana(key) }
                               else if mode == .english && AiKanaWordPrediction.isLetter(key) {
                                   appendKana(key)
+                              } else if !AiKanaInputBehavior.bracketCandidates(for: key).isEmpty {
+                                  appendKana(key)
                               } else {
                                   commitComposition()
                                   editingProxy.insertText(key)
                               }''', 'English letters stay marked for completion')
     s = once(s, '''          if AiKanaInputBehavior.isLiteralOnly(reading) { return [reading] }
-          let native''', '''          if AiKanaInputBehavior.isLiteralOnly(reading) { return [reading] }
+          let native''', '''          let brackets = AiKanaInputBehavior.bracketCandidates(for: reading)
+          if !brackets.isEmpty { return brackets }
+          if AiKanaInputBehavior.isLiteralOnly(reading) { return [reading] }
           if mode == .english && AiKanaWordPrediction.isWord(reading) {
               englishPredictor.request(reading) { [weak self] returned in
                   guard let self, self.mode == .english, self.composingText == returned else { return }
@@ -101,9 +105,13 @@ def apply(root: Path):
 
       private func deleteOneCharacter(""", 'invalidate on host selection change')
     s = once(s, 'let normal = includingProperNames(base, reading: composingText)',
-             """let supplemented = base + AiKanaRelatedDictionary.exactWords(for: composingText)
-              + AiKanaRelatedDictionary.predictions(for: composingText)
-          let normal = includingProperNames(supplemented, reading: composingText)""", 'complete indexed dictionary')
+             """let exact = mode == .japanese ? AiKanaRelatedDictionary.exactWords(for: composingText) : []
+          let people = mode == .japanese ? AiKanaRelatedDictionary.personNames(for: composingText) : []
+          let predictions = mode == .japanese ? AiKanaRelatedDictionary.predictions(for: composingText)
+              + AiKanaRelatedDictionary.personPredictions(for: composingText) : []
+          let combined = AiKanaCandidateRanking.combine(reading: composingText, native: base,
+              exact: exact, names: people, predictions: predictions)
+          let normal = includingProperNames(combined, reading: composingText)""", 'complete indexed dictionary')
     start = s.index('          let scores = learnedCounts[composingText] ?? [:]')
     end = s.index('          cachedReading = composingText', start)
     s = s[:start] + """          let sortedNormal = AiKanaCandidateRanking.rank(
@@ -127,3 +135,4 @@ def apply(root: Path):
 if __name__ == '__main__':
     import sys
     apply(Path(sys.argv[1]).resolve())
+

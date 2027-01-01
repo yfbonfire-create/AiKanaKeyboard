@@ -23,10 +23,11 @@ enum AiKanaTypeAhead {
         // require a deliberate candidate tap, not an accidental confirm.
         var seen = Set<String>()
         var result: [String] = []
-        for value in Array(native.prefix(1)) + personal + native {
+        for value in Array(native.prefix(8)) + personal + native {
             if !value.isEmpty && seen.insert(value).inserted { result.append(value) }
             if result.count >= limit { break }
         }
         return result
     }
 }
+
